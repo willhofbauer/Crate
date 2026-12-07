@@ -3,6 +3,7 @@ you follow are buying. Needs your Bandcamp login cookie (identity) as a GitHub s
 
 Also: lookup() finds a digital version on Bandcamp for vinyl seen at the shops."""
 import os
+import re
 import time
 
 from .common import clean, days_ago, genre_groups, item, log, norm, session, similar, today, USER_AGENTS
@@ -72,9 +73,14 @@ def parse_feed(data, include_fan_purchases=True):
 
 
 def scrape(cfg, state):
-    identity = os.environ.get("BANDCAMP_IDENTITY", "").strip()
-    if not identity:
+    raw = os.environ.get("BANDCAMP_IDENTITY", "").strip()
+    if not raw:
         raise RuntimeError("BANDCAMP_IDENTITY secret is not set, so your Bandcamp feed was skipped")
+    # accept a whole copied cookie row ("identity <value> .bandcamp.com ...") as well as the bare value
+    parts = re.split(r"\s+", raw.replace("identity=", "identity "))
+    identity = parts[1] if parts[0].lower() == "identity" and len(parts) > 1 else parts[0]
+    if not identity.isascii() or len(identity) < 20:
+        raise RuntimeError("The BANDCAMP_IDENTITY secret doesn't look like a Bandcamp cookie value")
     r = session.get(f"{API}/fan/2/collection_summary", headers=_headers(identity), timeout=30)
     r.raise_for_status()
     fan_id = (r.json() or {}).get("fan_id")

@@ -4,7 +4,7 @@ import re
 
 from bs4 import BeautifulSoup
 
-from .common import clean, dump_debug, get, item, log, smart_case
+from .common import clean, dump_debug, get, item, log, refused_page, smart_case
 
 BASE = "https://www.phonicarecords.com"
 AUDIO_CDN = "https://dmpqep8cljqhc.cloudfront.net/"
@@ -66,6 +66,10 @@ def scrape(cfg, state):
                 log(f"  failed: {e}")
                 refused += 1
                 continue
+            if refused_page(html):
+                log("  Phonica answered with its bot screen")
+                refused += 1
+                continue
             found = parse(html, [group])
             if not found:
                 dump_debug(f"phonica_{slug}.html", html)
@@ -75,5 +79,5 @@ def scrape(cfg, state):
                 else:
                     results[it["id"]] = it
     if not results and refused:
-        raise RuntimeError("Phonica turned away automatic requests, so it was skipped")
+        raise RuntimeError("This shop turns away automatic requests, so it was skipped")
     return list(results.values())

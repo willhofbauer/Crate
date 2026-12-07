@@ -63,13 +63,26 @@ def get(url, *, referer=None, tries=3, timeout=30, **kwargs):
     raise last
 
 
+REFUSAL = re.compile(r"sucuri|website firewall|just a moment|attention required|access denied|captcha|checking your browser|verify you are human|request blocked", re.I)
+
+
+def page_title(html):
+    m = re.search(r"<title[^>]*>(.*?)</title>", html or "", re.I | re.S)
+    return clean(m.group(1)) if m else ""
+
+
+def refused_page(html):
+    """True when a shop answered with its bot screen instead of the page. We stop there."""
+    return bool(REFUSAL.search(page_title(html))) or (len(html or "") < 20000 and bool(REFUSAL.search((html or "")[:4000])))
+
+
 def dump_debug(name, text):
     """Keep the raw page when a parser finds nothing, so it can be fixed later."""
     os.makedirs(DEBUG_DIR, exist_ok=True)
     path = os.path.join(DEBUG_DIR, re.sub(r"[^a-z0-9_.-]+", "_", name.lower()))
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
-    log(f"  saved {path} for debugging")
+    log(f"  saved {path} for debugging (page title: {page_title(text)!r}, {len(text)} characters)")
 
 
 def clean(text):

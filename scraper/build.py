@@ -162,7 +162,8 @@ def main():
     releases = releases[: int(cfg.get("max_releases", 3000))]
     status["releases"] = len(releases)
     save(FEED, {"updated": status["run"], "status": status, "shops": {k: v.get("name", k) for k, v in cfg.get("shops", {}).items()},
-                "browse": [{"name": v.get("name", k), "url": v["browse"]} for k, v in cfg.get("shops", {}).items() if not v.get("enabled", True) and v.get("browse")], "releases": releases})
+                "browse": [{"name": v.get("name", k), "url": v["browse"]} for k, v in cfg.get("shops", {}).items()
+                           if v.get("browse") and (not v.get("enabled", True) or "turns away" in status["shops"].get(k, {}).get("error", ""))], "releases": releases})
     save(STATE, state)
     log(f"wrote {len(releases)} releases to {FEED}")
     bad = [k for k, v in status["shops"].items() if not v.get("ok")]
