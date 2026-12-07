@@ -71,6 +71,13 @@
       "collection": "new-arrivals-1",
       "limit": 100
     },
+    "rana": {
+      "name": "Rana Musica",
+      "enabled": true,
+      "collection": "new-release",
+      "pages": 3,
+      "limit": 150
+    },
     "dubwise": {
       "name": "Dubwise Vinyl",
       "enabled": true,
