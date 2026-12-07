@@ -132,6 +132,13 @@ main{max-width:760px;margin:0 auto;padding:0 max(4vw,10px)}
 /* crate */
 .crate-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:12px 0}
 .crate-head .status{margin:0}
+.sync-note{display:block;font-size:12px;color:var(--mute)}
+.sync-note:empty{display:none}
+.sync-note.bad{color:var(--heart)}
+.sync-code{font:700 22px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;margin:6px 0 12px;user-select:all;-webkit-user-select:all}
+.sync-in{flex:1;min-width:0;font:600 16px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--ink);text-transform:uppercase}
+details.bk{margin:14px 0 6px;border-top:1px solid var(--line);padding-top:10px}
+details.bk summary{cursor:pointer;font-weight:600;font-size:14px}
 .crate-actions{display:flex;gap:6px;flex-wrap:wrap}
 .shop-group{margin:18px 0 8px}
 .shop-group h2{font:800 20px/1.1 Archivo,sans-serif;font-stretch:82%;margin:0 4px 8px;display:flex;align-items:center;gap:8px}

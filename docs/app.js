@@ -141,7 +141,8 @@ async function load() {
   let changed = false;
   for (const k in crate) { const r = byKey.get(k); if (r) { crate[k].r = snap(r); changed = true; } }
   if (changed) store.set('crate', crate);
-  drawChips(); drawStatus(); apply(); drawCrate();
+  drawChips(); drawStatus(); apply(); drawCrate(); drawSyncNote();
+  if (sync) scheduleSync(600);
 }
 
 /* Within each day, deal the records out shop by shop so one shop never floods the feed. */
@@ -161,6 +162,162 @@ function mix(rs) {
 function snap(r) {
   const { k, artist, title, label, cat, cover, offers, digital, tracks, embeds, first } = r;
   return { k, artist, title, label, cat, cover, offers, digital, tracks: (tracks || []).slice(0, 8), embeds, first };
+}
+
+/* ---------- sync between devices ----------
+   Every change to the crate, skips, hidden names and what you've heard is timed. On open, on
+   coming back to the app and a moment after a change, the app swaps everything with the server
+   (api/sync), which keeps the newest version of each item. */
+const SYNC_NAMES = ['crate', 'skipped', 'hidden', 'heard'];
+const SYNC_ABC = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+let sync = store.get('sync', null);  // { code, at, err, log: { name: { key: changedAt } }, shadow: { name: { key: fingerprint } } }
+const rawSet = store.set.bind(store);
+const syncValue = n => n === 'crate' ? crate : n === 'skipped' ? skipped : n === 'hidden' ? hidden : heard;
+const asMap = (n, v) => n === 'hidden' ? Object.fromEntries((v || []).map(h => [h.t + ':' + nkey(h.n), h])) : (v || {});
+// a crate entry's record snapshot is refreshed from the feed on every device, so it isn't a change
+const fingerprint = (n, v) => JSON.stringify(n === 'crate' ? [v.s, v.b || 0, v.shop || ''] : v);
+const itemTime = (n, v) => n === 'crate' ? Math.max(v.s || 0, v.b || 0) : n === 'hidden' ? (v.s || 0) : (+v || 0);
+function noteChanges(n, first) {
+  if (!sync) return false;
+  const cur = asMap(n, syncValue(n)), sh = (sync.shadow[n] ||= {}), lg = (sync.log[n] ||= {}), now = Date.now();
+  let changed = false;
+  for (const k in cur) { const f = fingerprint(n, cur[k]); if (sh[k] !== f) { sh[k] = f; lg[k] = first ? (itemTime(n, cur[k]) || now) : now; changed = true; } }
+  for (const k in sh) if (!(k in cur)) { delete sh[k]; lg[k] = now; changed = true; }
+  return changed;
+}
+const saveSync = () => rawSet('sync', sync);
+store.set = (k, v) => {
+  rawSet(k, v);
+  if (sync && SYNC_NAMES.includes(k) && noteChanges(k)) { saveSync(); if (k !== 'heard') scheduleSync(); }
+};
+function syncDoc() {
+  const doc = { v: 1 };
+  for (const n of SYNC_NAMES) {
+    const cur = asMap(n, syncValue(n)), lg = sync.log[n] || {}, out = {};
+    for (const k in lg) out[k] = { m: lg[k], v: k in cur ? cur[k] : null };
+    doc[n] = out;
+  }
+  return doc;
+}
+function takeDoc(doc, startedAt) {
+  const before = { crate: Object.keys(crate).map(k => k + fingerprint('crate', crate[k])).join(), skipped: Object.keys(skipped).join(), hidden: JSON.stringify(hidden) };
+  for (const n of SYNC_NAMES) {
+    const remote = (doc && doc[n]) || {}, cur = asMap(n, syncValue(n)), lg = (sync.log[n] ||= {}), sh = (sync.shadow[n] ||= {}), next = {};
+    for (const k of new Set([...Object.keys(remote), ...Object.keys(cur), ...Object.keys(lg)])) {
+      const r = remote[k];
+      if ((lg[k] || 0) > startedAt || !r) {          // changed here while syncing, or not on the server: keep ours
+        if (k in cur) next[k] = cur[k]; else if (!r && (lg[k] || 0) <= startedAt) delete lg[k];
+        continue;
+      }
+      lg[k] = r.m;
+      if (r.v === null) { delete sh[k]; continue; }
+      let v = r.v;
+      if (n === 'crate' && v && v.r) { const live = byKey.get(k); if (live) v = { ...v, r: snap(live) }; }
+      next[k] = v; sh[k] = fingerprint(n, v);
+    }
+    if (n === 'crate') crate = next; else if (n === 'skipped') skipped = next; else if (n === 'heard') heard = next; else hidden = Object.values(next);
+    rawSet(n, syncValue(n));
+  }
+  rebuildHidden();
+  const after = { crate: Object.keys(crate).map(k => k + fingerprint('crate', crate[k])).join(), skipped: Object.keys(skipped).join(), hidden: JSON.stringify(hidden) };
+  if (before.skipped !== after.skipped || before.hidden !== after.hidden) { drawChips(); apply(); }
+  if (before.crate !== after.crate) {
+    drawCrate(); syncPlayerSave();
+    document.querySelectorAll('#feed .rel').forEach(li => li.querySelectorAll('[data-act="save"]').forEach(b => {
+      const on = !!crate[li.dataset.k]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.innerHTML = ICON.heart + (on ? 'In crate' : 'Save');
+    }));
+  }
+}
+let syncBusy = false, syncAgain = false, syncTimer = 0;
+function scheduleSync(ms = 2500) { if (!sync) return; clearTimeout(syncTimer); syncTimer = setTimeout(runSync, ms); }
+async function runSync() {
+  if (!sync) return;
+  if (syncBusy) { syncAgain = true; return; }
+  syncBusy = true;
+  const startedAt = Date.now();
+  SYNC_NAMES.forEach(n => noteChanges(n));
+  try {
+    const res = await fetch('api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: sync.code, doc: syncDoc() }) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || `The server answered ${res.status}`);
+    if (sync) { takeDoc(j.doc, startedAt); sync.at = Date.now(); sync.err = ''; }
+  } catch (e) {
+    if (sync) sync.err = e instanceof TypeError ? 'No connection' : String(e.message || e);
+  } finally {
+    if (sync) saveSync();
+    syncBusy = false; drawSyncNote();
+    if (syncAgain) { syncAgain = false; scheduleSync(400); }
+  }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleSync(300); });
+const fmtCode = c => c.match(/.{1,4}/g).join('-');
+const readCode = t => String(t || '').toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1').replace(/[^0-9A-Z]/g, '');
+function newCode() { const b = crypto.getRandomValues(new Uint8Array(16)); return [...b].map(x => SYNC_ABC[x % 32]).join(''); }
+function startSync(code) {
+  sync = { code, at: 0, err: '', log: {}, shadow: {} };
+  SYNC_NAMES.forEach(n => noteChanges(n, true));
+  saveSync(); return runSync();
+}
+function syncAgo() {
+  if (!sync) return '';
+  if (sync.err) return `Sync problem: ${sync.err}`;
+  if (!sync.at) return 'Syncing…';
+  const m = Math.round((Date.now() - sync.at) / 60000);
+  return m < 1 ? 'Synced just now' : m < 60 ? `Synced ${m} min ago` : `Synced ${fmtDate(new Date(sync.at).toISOString())}`;
+}
+function drawSyncNote() {
+  const el = $('#syncNote'); if (!el) return;
+  el.textContent = sync ? syncAgo() : '';
+  el.classList.toggle('bad', !!(sync && sync.err));
+  if ($('#sheet').open && $('#syncState')) $('#syncState').textContent = syncAgo();
+}
+function syncSheet() {
+  const backup = `<details class="bk"><summary>Back up or move by hand</summary>
+      <p class="muted">Copy this text somewhere safe, or paste it into Crate on another device and tap Restore.</p>
+      <textarea id="bk">${esc(JSON.stringify({ crate, skipped, hidden, v: 1 }))}</textarea>
+      <div class="row"><button class="btn" type="button" id="bkCopy">Copy</button><button class="btn" type="button" id="bkRestore">Restore from text</button></div>
+    </details>`;
+  if (sync) {
+    sheet(`<h2>Sync is on</h2>
+      <p id="syncState" class="muted">${esc(syncAgo())}</p>
+      <p>Your crate, skips, hidden artists and what you've played stay the same on every device using this code. To add a device, open Crate there, tap <b>Sync</b> and enter:</p>
+      <p class="sync-code" id="syncCode">${esc(fmtCode(sync.code))}</p>
+      <div class="row"><button class="btn primary" type="button" id="syCopy">Copy code</button><button class="btn" type="button" id="syNow">Sync now</button></div>
+      <p class="muted">Anyone with this code can see and change your crate, so keep it to yourself.</p>
+      ${backup}
+      <div class="row"><button class="btn ghost" type="button" id="syStop">Stop syncing on this device</button><button class="btn ghost" value="close">Close</button></div>`);
+    $('#syCopy').onclick = async () => { try { await navigator.clipboard.writeText(fmtCode(sync.code)); toast('Code copied'); } catch { toast('Couldn’t copy. Write it down instead'); } };
+    $('#syNow').onclick = () => { $('#syncState').textContent = 'Syncing…'; runSync(); };
+    $('#syStop').onclick = () => { sync = null; localStorage.removeItem('crate.sync'); drawSyncNote(); $('#sheet').close(); toast('Sync is off on this device. Your crate stays here'); };
+  } else {
+    sheet(`<h2>Sync your crate</h2>
+      <p>Keep your crate, skips, hidden artists and what you've played the same on your phone and laptop.</p>
+      <h3 class="sheet-sub">Start here</h3>
+      <p class="muted">Do this on one device. You'll get a code to enter on the others.</p>
+      <div class="row"><button class="btn primary" type="button" id="syStart">Start syncing</button></div>
+      <h3 class="sheet-sub">Already syncing on another device?</h3>
+      <p class="muted">Enter the code it shows under Sync. What's on this device gets merged in, nothing is lost.</p>
+      <div class="row"><input id="syIn" class="sync-in" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text"><button class="btn" type="button" id="syJoin">Join</button></div>
+      ${backup}
+      <div class="row"><button class="btn ghost" value="close">Close</button></div>`);
+    $('#syStart').onclick = async () => { $('#syStart').disabled = true; await startSync(newCode()); syncSheet(); };
+    $('#syJoin').onclick = async () => {
+      const c = readCode($('#syIn').value);
+      if (c.length !== 16 || [...c].some(ch => !SYNC_ABC.includes(ch))) { toast('That code should be 16 letters and numbers'); return; }
+      $('#syJoin').disabled = true; await startSync(c);
+      if (sync && !sync.err) toast(`Synced · ${Object.values(crate).filter(e => !e.b).length} in your crate`);
+      syncSheet();
+    };
+  }
+  $('#bkCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#bk').value); toast('Copied'); } catch { $('#bk').select(); } };
+  $('#bkRestore').onclick = () => {
+    try {
+      const d = JSON.parse($('#bk').value);
+      Object.assign(crate, d.crate || {}); Object.assign(skipped, d.skipped || {});
+      (Array.isArray(d.hidden) ? d.hidden : []).forEach(h => { if (h && (h.t === 'a' || h.t === 'l') && h.n && !hiddenKeys.has(h.t + ':' + nkey(h.n))) { hidden.push(h); rebuildHidden(); } });
+      store.set('crate', crate); store.set('skipped', skipped); store.set('hidden', hidden); drawChips(); drawCrate(); apply(); $('#sheet').close(); toast('Restored');
+    } catch { toast('That text isn’t a backup'); }
+  };
 }
 
 /* ---------- filters ---------- */
@@ -606,22 +763,7 @@ $('#copyList').onclick = async () => {
   try { await navigator.clipboard.writeText(t); toast('List copied'); }
   catch { sheet(`<h2>Your list</h2><textarea readonly>${esc(t)}</textarea><div class="row"><button class="btn" value="close">Close</button></div>`); }
 };
-$('#backup').onclick = () => {
-  const data = JSON.stringify({ crate, skipped, hidden, v: 1 });
-  sheet(`<h2>Back up or move your crate</h2>
-    <p>Your crate lives on this device. To move it to another phone or browser, copy this text there and tap Restore.</p>
-    <textarea id="bk">${esc(data)}</textarea>
-    <div class="row"><button class="btn primary" type="button" id="bkCopy">Copy</button><button class="btn" type="button" id="bkRestore">Restore from text</button><button class="btn ghost" value="close">Close</button></div>`);
-  $('#bkCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#bk').value); toast('Copied'); } catch { $('#bk').select(); } };
-  $('#bkRestore').onclick = () => {
-    try {
-      const d = JSON.parse($('#bk').value);
-      Object.assign(crate, d.crate || {}); Object.assign(skipped, d.skipped || {});
-      (Array.isArray(d.hidden) ? d.hidden : []).forEach(h => { if (h && (h.t === 'a' || h.t === 'l') && h.n && !hiddenKeys.has(h.t + ':' + nkey(h.n))) { hidden.push(h); rebuildHidden(); } });
-      store.set('crate', crate); store.set('skipped', skipped); store.set('hidden', hidden); drawChips(); drawCrate(); apply(); $('#sheet').close(); toast('Restored');
-    } catch { toast('That text isn’t a backup'); }
-  };
-};
+$('#backup').onclick = syncSheet;
 
 async function showTranslation(li, r, btn) {
   const box = li.querySelector('.trbox');
