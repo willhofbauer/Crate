@@ -93,6 +93,7 @@ def snippet(html, selector, n=2, size=2200):
 
 def probe(arg):
     url, _, selector = arg.partition("::")
+    selector = selector.replace("+", " ")
     log(f"\n=== {url}")
     log(f"  robots: {robots_ok(url)}")
     try:
