@@ -47,7 +47,7 @@
     },
     "phonica": {
       "name": "Phonica",
-      "enabled": true,
+      "enabled": false,
       "genres": {
         "house": [
           [
@@ -86,7 +86,8 @@
           ]
         ]
       },
-      "browse": "https://www.phonicarecords.com/"
+      "browse": "https://www.phonicarecords.com/",
+      "_note": "Phonica answers automatic requests with its bot screen, so it is off. The app links to the shop instead."
     },
     "boomkat": {
       "name": "Boomkat",
@@ -110,7 +111,7 @@
       "name": "Bandcamp",
       "enabled": true,
       "username": "willho",
-      "pages": 4,
+      "pages": 8,
       "include_fan_purchases": false
     }
   },
