@@ -545,6 +545,7 @@ function play(r, ti) {
   const t = r.tracks?.[ti]; if (!t || !safe(t.u)) return;
   now = { k: r.k, ti, r };
   audio.src = t.u;
+  dragging = false; paintSeek(0);
   audio.play().catch(() => toast('Tap play to start'));
   heard[r.k] = Date.now(); store.set('heard', heard);
   $('#player').hidden = false;
@@ -593,7 +594,63 @@ function syncPlayerSave() { const on = !!(now && crate[now.k]); $('#plSave').cla
 audio.addEventListener('ended', nextTrack);
 audio.addEventListener('play', () => { $('#plIcon').setAttribute('d', ICON.pause); $('#plToggle').setAttribute('aria-label', 'Pause'); paintPlaying(); });
 audio.addEventListener('pause', () => { $('#plIcon').setAttribute('d', ICON.resume); $('#plToggle').setAttribute('aria-label', 'Play'); paintPlaying(); });
-audio.addEventListener('timeupdate', () => { $('#prog').style.width = audio.duration ? (100 * audio.currentTime / audio.duration) + '%' : '0'; });
+/* seek bar: drag or tap anywhere on it; you hear where you are while dragging */
+const seekEl = $('#seek'), seekRow = $('.seek-row');
+let dragging = false, lastScrub = 0;
+const fmtTime = s => { if (!isFinite(s) || s < 0) return '–:––'; s = Math.floor(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const canSeek = () => !!now && isFinite(audio.duration) && audio.duration > 0;
+function paintSeek(sec) {
+  const d = canSeek() ? audio.duration : 0, f = d ? Math.max(0, Math.min(1, sec / d)) : 0;
+  $('#prog').style.width = $('#seekKnob').style.left = (f * 100) + '%';
+  $('#tNow').textContent = fmtTime(d ? sec : 0).replace('–:––', '0:00');
+  $('#tEnd').textContent = d ? fmtTime(d) : '–:––';
+  seekEl.classList.toggle('off', !d);
+  seekEl.setAttribute('aria-valuemax', Math.round(d)); seekEl.setAttribute('aria-valuenow', Math.round(d ? sec : 0));
+  seekEl.setAttribute('aria-valuetext', `${fmtTime(d ? sec : 0)} of ${fmtTime(d)}`);
+}
+function syncPosition() {
+  if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState || !canSeek()) return;
+  try { navigator.mediaSession.setPositionState({ duration: audio.duration, position: Math.min(audio.currentTime, audio.duration), playbackRate: audio.playbackRate || 1 }); } catch (e) {}
+}
+function seekTo(sec, exact) {
+  if (!canSeek()) return;
+  sec = Math.max(0, Math.min(audio.duration - 0.25, sec));
+  if (!exact && audio.fastSeek) audio.fastSeek(sec); else audio.currentTime = sec;
+}
+const posFromEvent = e => { const r = seekEl.querySelector('.seek-track').getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * audio.duration; };
+function scrub(e, final) {
+  const sec = posFromEvent(e);
+  paintSeek(sec);
+  const t = Date.now();
+  if (final || t - lastScrub > 220) { lastScrub = t; seekTo(sec, final); }
+}
+function endDrag(e, apply) {
+  if (!dragging) return;
+  dragging = false; seekEl.classList.remove('drag'); seekRow.classList.remove('drag');
+  if (apply) scrub(e, true); else paintSeek(audio.currentTime);
+  syncPosition();
+}
+seekEl.addEventListener('pointerdown', e => {
+  if (!canSeek() || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  e.preventDefault();
+  dragging = true; seekEl.classList.add('drag'); seekRow.classList.add('drag');
+  try { seekEl.setPointerCapture(e.pointerId); } catch (err) {}
+  scrub(e, false);
+});
+seekEl.addEventListener('pointermove', e => { if (dragging) scrub(e, false); });
+seekEl.addEventListener('pointerup', e => endDrag(e, true));
+seekEl.addEventListener('pointercancel', e => endDrag(e, false));
+seekEl.addEventListener('lostpointercapture', e => endDrag(e, false));
+seekEl.addEventListener('keydown', e => {
+  if (!canSeek()) return;
+  const step = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5, PageDown: -15, PageUp: 15 }[e.key];
+  if (step) { seekTo(audio.currentTime + step, true); e.preventDefault(); }
+  else if (e.key === 'Home') { seekTo(0, true); e.preventDefault(); }
+  else if (e.key === 'End') { seekTo(audio.duration - 1, true); e.preventDefault(); }
+});
+audio.addEventListener('timeupdate', () => { if (!dragging) paintSeek(audio.currentTime); });
+['loadedmetadata', 'durationchange'].forEach(ev => audio.addEventListener(ev, () => { if (!dragging) paintSeek(audio.currentTime); syncPosition(); }));
+['seeked', 'play', 'pause', 'ratechange'].forEach(ev => audio.addEventListener(ev, syncPosition));
 audio.addEventListener('error', () => {
   if (!now) return;
   const t = now.r.tracks?.[now.ti];
@@ -611,6 +668,7 @@ if ('mediaSession' in navigator) {
   ms.setActionHandler('pause', () => audio.pause());
   ms.setActionHandler('nexttrack', nextTrack);
   ms.setActionHandler('previoustrack', prevTrack);
+  try { ms.setActionHandler('seekto', d => { if (d.fastSeek && audio.fastSeek) audio.fastSeek(d.seekTime); else audio.currentTime = d.seekTime; if (!dragging) paintSeek(d.seekTime); syncPosition(); }); } catch (e) {}
 }
 
 /* ---------- views ---------- */

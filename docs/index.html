@@ -57,7 +57,13 @@
 </main>
 
 <div id="player" class="player" hidden>
-  <div class="progress"><span id="prog"></span></div>
+  <div class="seek-row">
+    <span id="tNow" class="t-now">0:00</span>
+    <div id="seek" class="seek" role="slider" tabindex="0" aria-label="Position in track" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00">
+      <div class="seek-track"><span id="prog" class="seek-fill"></span><span id="seekKnob" class="seek-knob"></span></div>
+    </div>
+    <span id="tEnd" class="t-end">–:––</span>
+  </div>
   <div class="pl-row">
     <div id="plCover" class="pl-cover" aria-hidden="true"></div>
     <div class="pl-text">
