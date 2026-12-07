@@ -21,10 +21,11 @@
     },
     "idlehands": {
       "name": "Idle Hands",
-      "enabled": true,
+      "enabled": false,
       "pages": [
         "/"
-      ]
+      ],
+      "_note": "Idle Hands' website still shows stock from around 2022 and its clip files are gone, so it is off. Turn back on if the site starts listing new stock again."
     },
     "honestjons": {
       "name": "Honest Jon's",
