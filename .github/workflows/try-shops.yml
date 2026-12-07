@@ -24,4 +24,5 @@ jobs:
       - name: Try
         env:
           SHOPS: ${{ inputs.shops }}
+          BANDCAMP_IDENTITY: ${{ secrets.BANDCAMP_IDENTITY }}
         run: python -m scraper --dry $SHOPS

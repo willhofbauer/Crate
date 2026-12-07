@@ -3,6 +3,7 @@ you follow are buying. Needs your Bandcamp login cookie (identity) as a GitHub s
 
 Also: lookup() finds a digital version on Bandcamp for vinyl seen at the shops."""
 import datetime
+import json
 import os
 import re
 import time
@@ -140,6 +141,8 @@ def fetch_follows(identity, fan_id):
             break
         data = r.json() or {}
         rows = data.get("followeers") or []
+        if rows and not out:
+            log(f"  follow fields: {sorted(rows[0].keys())} e.g. {json.dumps({k: rows[0][k] for k in rows[0] if k not in ('image_id', 'art_id')})[:400]}")
         for f in rows:
             sub = (f.get("url_hints") or {}).get("subdomain")
             out.append({"id": f.get("band_id"), "name": clean(f.get("name")), "label": bool(f.get("is_label")),
