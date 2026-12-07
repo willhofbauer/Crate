@@ -91,8 +91,29 @@ def snippet(html, selector, n=2, size=2200):
         log("  >>> " + text[:size])
 
 
+def media(url):
+    """How a clip host answers a phone: with and without a Referer, and to a byte-range request
+    (iPhones only play audio from hosts that answer ranges). Just reports; changes nothing."""
+    log(f"\n=== clip {url}")
+    site = "{0.scheme}://{0.netloc}/".format(urllib.parse.urlsplit(url))
+    for label, extra in (("no referrer", {}), ("from the shop's own site", {"Referer": site}),
+                         ("from the app", {"Referer": "https://crate-wh.vercel.app/"})):
+        try:
+            r = session.get(url, headers={"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
+                                          "Range": "bytes=0-2047", **extra}, timeout=30, allow_redirects=True)
+            head = r.content[:4]
+            kind = "mp3/ID3" if head[:3] == b"ID3" or head[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2") else ("html" if b"<" in r.content[:200] else repr(head))
+            log(f"  {label}: status {r.status_code}, {r.headers.get('content-type')}, accept-ranges={r.headers.get('accept-ranges')}, "
+                f"content-range={r.headers.get('content-range')}, {len(r.content)} bytes, starts as {kind}, "
+                f"final={r.url if r.url != url else 'same'}, server={r.headers.get('server')}, cf={r.headers.get('cf-ray') is not None}")
+        except Exception as e:
+            log(f"  {label}: request failed: {e}")
+
+
 def probe(arg):
     url, _, selector = arg.partition("::")
+    if selector == "media":
+        return media(url)
     selector = selector.replace("+", " ")
     log(f"\n=== {url}")
     log(f"  robots: {robots_ok(url)}")
