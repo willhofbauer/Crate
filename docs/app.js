@@ -212,7 +212,7 @@ function followsSheet() {
   const sorted = [...fol].sort((a, b) => a.name.localeCompare(b.name));
   const labels = sorted.filter(f => f.label), artists = sorted.filter(f => !f.label);
   sheet(`<h2>Everyone you follow</h2>
-    ${fol.length ? `<p class="muted">${labels.length} labels and ${artists.length} artists. Tap a name to see only their releases.</p>
+    ${fol.length ? `<p class="muted">${labels.length} labels and ${artists.length} artists. Tap a name to see only their releases. Bandcamp doesn't say which accounts are labels, so that split is a best guess.</p>
     ${labels.length ? `<h3 class="sheet-sub">Labels</h3><ul class="follows">${labels.map(row).join('')}</ul>` : ''}
     ${artists.length ? `<h3 class="sheet-sub">Artists</h3><ul class="follows">${artists.map(row).join('')}</ul>` : ''}`
     : '<p>Your follows list will appear after the next morning run.</p>'}

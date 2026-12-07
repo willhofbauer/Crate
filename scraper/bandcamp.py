@@ -3,7 +3,6 @@ you follow are buying. Needs your Bandcamp login cookie (identity) as a GitHub s
 
 Also: lookup() finds a digital version on Bandcamp for vinyl seen at the shops."""
 import datetime
-import json
 import os
 import re
 import time
@@ -67,15 +66,7 @@ def parse_feed(data, include_fan_purchases=True, follows=None):
             embed["track"] = tid
         tag_names = [clean(t.get("name")) for t in (s.get("tags") or []) if t.get("name")]
         band = clean(s.get("band_name"))
-        fol = follows.get(s.get("band_id")) or {}
-        is_label = bool(fol.get("label"))
         artist, title, label = band, clean(s.get("item_title") or s.get("album_title")), ""
-        if is_label:
-            label = band
-            if " - " in title:
-                artist, title = [clean(x) for x in title.split(" - ", 1)]
-            else:
-                artist = "Various" if title.lower().startswith(("various", "va ")) else band
         price = s.get("price")
         currency = s.get("currency") or ""
         sym = {"GBP": "£", "EUR": "€", "USD": "$"}.get(currency, currency + " " if currency else "")
@@ -88,8 +79,8 @@ def parse_feed(data, include_fan_purchases=True, follows=None):
             tags=genre_groups(*tag_names), raw_tags=tag_names[:6], tracks=track_list,
             embed=embed if len(embed) > 1 else None, note=note,
             pre=bool(s.get("is_preorder")) or None, story_date=s.get("story_date"),
-            bc={"from": band, "fromId": s.get("band_id"), "isLabel": is_label, "day": _story_day(s.get("story_date")),
-                "fan": kind != "nr"},
+            bc={"from": band, "fromId": s.get("band_id"), "isLabel": False, "day": _story_day(s.get("story_date")),
+                "fan": kind != "nr", "raw_title": title},
         )
     return list(out.values()), stories.get("oldest_story_date")
 
@@ -127,7 +118,50 @@ def scrape(cfg, state):
             break
         older_than = int(oldest)
         time.sleep(1.2)
-    return list(found.values())
+    items = list(found.values())
+    settle_labels(items, follows)
+    return items
+
+
+LABEL_WORDS = re.compile(r"\b(records|recordings|recs|label|audio|tapes|discs?|disques|editions?|productions|imprint|wax|vinyl|"
+                         r"music|sounds?|publishing|distribution|dubplates|plates|collective|rec)\b\.?", re.I)
+
+
+def looks_like_label(name):
+    return bool(LABEL_WORDS.search(name or ""))
+
+
+def settle_labels(items, follows):
+    """Bandcamp doesn't say which follows are labels, so guess: a label-ish name, or releases
+    that are mostly titled 'Other Artist - Title'. Then split those titles into artist and title."""
+    by_acct = {}
+    for it in items:
+        by_acct.setdefault(it["bc"]["from"], []).append(it)
+    guessed = {}
+    for acct, its in by_acct.items():
+        a = norm(acct)
+        others = 0
+        for it in its:
+            raw = it["bc"].get("raw_title") or it["title"]
+            if " - " in raw and a and a not in norm(raw.split(" - ", 1)[0]):
+                others += 1
+        guessed[acct] = looks_like_label(acct) or (others / len(its) >= 0.6)
+    for it in items:
+        acct = it["bc"]["from"]
+        is_label = guessed.get(acct, False)
+        it["bc"]["isLabel"] = is_label
+        raw = it["bc"].pop("raw_title", None) or it["title"]
+        left, sep, right = raw.partition(" - ")
+        if is_label:
+            it["label"] = acct
+            if sep:
+                it["artist"], it["title"] = clean(left), clean(right)
+            elif it["artist"] == acct and not raw.lower().startswith(("various", "va ")):
+                it["artist"] = acct
+        elif sep and norm(left) == norm(acct):
+            it["title"] = clean(right)
+    for f in follows:
+        f["label"] = guessed.get(f["name"], looks_like_label(f["name"]))
 
 
 def fetch_follows(identity, fan_id):
@@ -141,8 +175,6 @@ def fetch_follows(identity, fan_id):
             break
         data = r.json() or {}
         rows = data.get("followeers") or []
-        if rows and not out:
-            log(f"  follow fields: {sorted(rows[0].keys())} e.g. {json.dumps({k: rows[0][k] for k in rows[0] if k not in ('image_id', 'art_id')})[:400]}")
         for f in rows:
             sub = (f.get("url_hints") or {}).get("subdomain")
             out.append({"id": f.get("band_id"), "name": clean(f.get("name")), "label": bool(f.get("is_label")),
