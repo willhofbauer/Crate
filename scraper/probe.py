@@ -82,7 +82,17 @@ def describe_html(url, html):
     log(f"  repeated id patterns: {[(p, n) for p, n in patt.most_common(6) if n > 3]}")
 
 
-def probe(url):
+def snippet(html, selector, n=2, size=2200):
+    soup = BeautifulSoup(html, "html.parser")
+    els = soup.select(selector)
+    log(f"  {len(els)} elements match {selector!r}")
+    for el in els[:n]:
+        text = re.sub(r"\s+", " ", str(el))
+        log("  >>> " + text[:size])
+
+
+def probe(arg):
+    url, _, selector = arg.partition("::")
     log(f"\n=== {url}")
     log(f"  robots: {robots_ok(url)}")
     try:
@@ -105,6 +115,11 @@ def probe(url):
     log(f"  title: {page_title(html)!r}")
     if refused_page(html):
         log("  REFUSED: the shop answered with a bot screen")
+        return
+    if selector:
+        snippet(html, selector)
+        if "product-category" in selector or selector == "links":
+            pass
         return
     describe_html(r.url, html)
 
