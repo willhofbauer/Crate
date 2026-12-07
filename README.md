@@ -8,8 +8,8 @@ One scrolling feed of new records from Hard Wax, Juno, Phonica, Boomkat, Dubwise
 
 ## Set up (about 10 minutes, once)
 
-1. **Make the repository.** On github.com, create a new repository called `crate`. Make it **Public**: free GitHub Pages hosting needs that. Then either let Claude push the code (connect GitHub in Claude's settings first), or upload everything in this folder with *Add file → Upload files*.
-2. **Turn on the website.** In the repository, open *Settings → Pages*. Under *Build and deployment*, choose *Deploy from a branch*, then branch `main` and folder `/docs`, and save. Your app will be at `https://YOUR-USERNAME.github.io/crate/`.
+1. **Make the repository.** On github.com, create a new repository called `Crate`. Make it **Public**: free GitHub Pages hosting needs that. Then either let Claude push the code (connect GitHub in Claude's settings first), or upload everything in this folder with *Add file → Upload files*.
+2. **Turn on the website.** In the repository, open *Settings → Pages*. Under *Build and deployment*, choose *Deploy from a branch*, then branch `main` and folder `/docs`, and save. Your app will be at `https://willhofbauer.github.io/Crate/`.
 3. **Connect your Bandcamp feed** (optional, but it's half the point):
    1. On a computer, log in at bandcamp.com.
    2. Open the browser's developer tools. In Chrome that's *View → Developer → Developer Tools*, then *Application → Cookies → https://bandcamp.com*. In Safari it's *Develop → Show Web Inspector → Storage → Cookies*.
@@ -36,7 +36,7 @@ When a shop changes its website, that shop's reader may stop finding records. Th
 
 ## Privacy
 
-The repository is public, so the collected feed is too. It only holds shop listings and your Bandcamp feed: what's new from artists and labels you follow, and what fans you follow bought, with their names. To leave out the fan purchases, set `include_fan_purchases` to `false` in `config.json`. Your crate and listening history never leave your phone. Your Bandcamp cookie stays in GitHub's secret store.
+The repository is public, so the collected feed is too. It only holds shop listings and your Bandcamp feed: what's new from artists and labels you follow, and, only if you switch it on, what fans you follow bought. Fan purchases are switched off (`include_fan_purchases` in `config.json`); turn them on if you want them. Your crate and listening history never leave your phone. Your Bandcamp cookie stays in GitHub's secret store.
 
 ## Running it on a computer
 

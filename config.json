@@ -5,34 +5,93 @@
     "hardwax": {
       "name": "Hard Wax",
       "enabled": true,
-      "pages": ["this-week", "last-week"],
-      "sections": { "house": ["house"], "techno": ["techno", "electro"] }
+      "pages": [
+        "this-week",
+        "last-week"
+      ],
+      "sections": {
+        "house": [
+          "house"
+        ],
+        "techno": [
+          "techno",
+          "electro"
+        ]
+      }
     },
     "juno": {
       "name": "Juno",
       "enabled": true,
       "pages_per_genre": 1,
       "genres": {
-        "house": ["deep-house", "minimal-tech-house"],
-        "techno": ["techno-music", "electro"],
-        "dub": ["dub-reggae", "roots-reggae"],
-        "leftfield": ["leftfield", "ambient-drone", "experimental-electronic"]
+        "house": [
+          "deep-house",
+          "minimal-tech-house"
+        ],
+        "techno": [
+          "techno-music",
+          "electro"
+        ],
+        "dub": [
+          "dub-reggae",
+          "roots-reggae"
+        ],
+        "leftfield": [
+          "leftfield",
+          "ambient-drone",
+          "experimental-electronic"
+        ]
       }
     },
     "phonica": {
       "name": "Phonica",
       "enabled": true,
       "genres": {
-        "house": [[2, "house"], [90, "tech-house"]],
-        "techno": [[9, "techno"], [58, "electro-electro-pop-synthwave"]],
-        "dub": [[23, "reggae-dub"]],
-        "leftfield": [[16, "electronica"], [62, "downbeat-leftfield"]]
+        "house": [
+          [
+            2,
+            "house"
+          ],
+          [
+            90,
+            "tech-house"
+          ]
+        ],
+        "techno": [
+          [
+            9,
+            "techno"
+          ],
+          [
+            58,
+            "electro-electro-pop-synthwave"
+          ]
+        ],
+        "dub": [
+          [
+            23,
+            "reggae-dub"
+          ]
+        ],
+        "leftfield": [
+          [
+            16,
+            "electronica"
+          ],
+          [
+            62,
+            "downbeat-leftfield"
+          ]
+        ]
       }
     },
     "boomkat": {
       "name": "Boomkat",
       "enabled": true,
-      "listings": ["format_vinyl", "format_download"],
+      "listings": [
+        "format_vinyl",
+        "format_download"
+      ],
       "pages": 2,
       "audio_lookups_per_run": 25
     },
@@ -47,8 +106,12 @@
       "enabled": true,
       "username": "willho",
       "pages": 4,
-      "include_fan_purchases": true
+      "include_fan_purchases": false
     }
   },
-  "digital_lookup": { "enabled": true, "max_per_run": 120, "retry_after_days": 14 }
+  "digital_lookup": {
+    "enabled": true,
+    "max_per_run": 120,
+    "retry_after_days": 14
+  }
 }
