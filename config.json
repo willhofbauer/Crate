@@ -1,0 +1,54 @@
+{
+  "_help": "What the nightly run collects. Turn a shop off with enabled:false. Genres map a group (house, techno, dub, leftfield) to the shop's own section names. Ask Claude to add shops or genres.",
+  "keep_days": 30,
+  "shops": {
+    "hardwax": {
+      "name": "Hard Wax",
+      "enabled": true,
+      "pages": ["this-week", "last-week"],
+      "sections": { "house": ["house"], "techno": ["techno", "electro"] }
+    },
+    "juno": {
+      "name": "Juno",
+      "enabled": true,
+      "pages_per_genre": 1,
+      "genres": {
+        "house": ["deep-house", "minimal-tech-house"],
+        "techno": ["techno-music", "electro"],
+        "dub": ["dub-reggae", "roots-reggae"],
+        "leftfield": ["leftfield", "ambient-drone", "experimental-electronic"]
+      }
+    },
+    "phonica": {
+      "name": "Phonica",
+      "enabled": true,
+      "genres": {
+        "house": [[2, "house"], [90, "tech-house"]],
+        "techno": [[9, "techno"], [58, "electro-electro-pop-synthwave"]],
+        "dub": [[23, "reggae-dub"]],
+        "leftfield": [[16, "electronica"], [62, "downbeat-leftfield"]]
+      }
+    },
+    "boomkat": {
+      "name": "Boomkat",
+      "enabled": true,
+      "listings": ["format_vinyl", "format_download"],
+      "pages": 2,
+      "audio_lookups_per_run": 25
+    },
+    "dubwise": {
+      "name": "Dubwise Vinyl",
+      "enabled": true,
+      "collection": "latest-arrivals",
+      "limit": 80
+    },
+    "bandcamp": {
+      "name": "Bandcamp",
+      "enabled": true,
+      "username": "willho",
+      "pages": 4,
+      "include_fan_purchases": true
+    }
+  },
+  "digital_lookup": { "enabled": true, "max_per_run": 120, "retry_after_days": 14 }
+}

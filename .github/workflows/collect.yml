@@ -1,0 +1,52 @@
+name: Collect new releases
+
+on:
+  schedule:
+    - cron: "23 4 * * *"   # every morning, 04:23 UK winter time (05:23 in summer)
+  workflow_dispatch:        # the "Run workflow" button on the Actions tab
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: |
+          pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Collect from the shops
+        env:
+          BANDCAMP_IDENTITY: ${{ secrets.BANDCAMP_IDENTITY }}
+        run: python -m scraper
+
+      - name: Save the new feed
+        run: |
+          git config user.name "crate-bot"
+          git config user.email "crate-bot@users.noreply.github.com"
+          git add docs/data/feed.json data/state.json
+          git diff --cached --quiet || git commit -m "New releases $(date -u +%F)"
+          git push
+
+      - name: Keep any pages a shop reader couldn't read (for fixing)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-pages
+          path: debug/
+          if-no-files-found: ignore
+          retention-days: 7

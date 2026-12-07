@@ -1,0 +1,476 @@
+/* Crate: one feed of new records from your shops and your Bandcamp, with a crate to buy from. */
+{
+const $ = (s, el = document) => el.querySelector(s);
+const SHOPS = {
+  hardwax: { n: 'Hard Wax', c: 'var(--ink)' }, juno: { n: 'Juno', c: '#ff6a00' }, phonica: { n: 'Phonica', c: '#00a2a2' },
+  boomkat: { n: 'Boomkat', c: '#d0215f' }, dubwise: { n: 'Dubwise Vinyl', c: '#2f8f3a' }, bandcamp: { n: 'Bandcamp', c: '#1da0c3' },
+  digital: { n: 'Bandcamp (digital)', c: '#2440ff' },
+};
+const GENRES = { house: 'House', techno: 'Techno / electro', dub: 'Dub / reggae', leftfield: 'Leftfield / ambient' };
+const PAGE = 30;
+const ICON = {
+  play: '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>',
+  heart: '<svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.5 3 5 6.4 5c2.1 0 3.6 1.2 4.6 2.6l1 1.3 1-1.3C14 6.2 15.5 5 17.6 5 21 5 23.1 8.5 21.6 11.8 19.5 16.4 12 21 12 21z"/></svg>',
+  x: '<svg viewBox="0 0 24 24"><path d="M6.4 5L12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4L12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z"/></svg>',
+  out: '<svg viewBox="0 0 24 24"><path d="M14 4h6v6h-2V7.4l-7.3 7.3-1.4-1.4L16.6 6H14zM5 6h6v2H7v9h9v-4h2v6H5z"/></svg>',
+  pause: 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z',
+  resume: 'M8 5l11 7-11 7z',
+};
+
+/* ---------- storage (this phone only; use Back up to move it) ---------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('crate.' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('crate.' + k, JSON.stringify(v)); } catch { toast('Could not save on this device'); } },
+};
+let crate = store.get('crate', {});        // key -> { s: savedAt, shop, r: snapshot, b: boughtAt }
+let skipped = store.get('skipped', {});    // key -> time
+let heard = store.get('heard', {});        // key -> time
+let prefs = Object.assign({ shops: [], fmt: '', genres: [], fresh: false, unheard: false }, store.get('prefs', {}));
+const visits = store.get('visits', {});
+const todayStr = new Date().toLocaleDateString('en-CA');
+if (visits.current !== todayStr) { visits.previous = visits.current || ''; visits.current = todayStr; store.set('visits', visits); }
+
+let feed = { releases: [], status: {} };
+let all = [], list = [], rendered = 0, query = '';
+let now = null; // { k, ti }
+
+/* ---------- helpers ---------- */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const safe = u => (typeof u === 'string' && /^https:\/\//.test(u)) ? u : '';
+const shopName = s => (SHOPS[s] || { n: s }).n;
+const dot = s => `<span class="dot" style="background:${(SHOPS[s] || {}).c || '#888'}"></span>`;
+const hasDigital = r => !!r.digital || r.offers.some(o => (o.formats || []).includes('digital'));
+const hasVinyl = r => r.offers.some(o => (o.formats || []).includes('vinyl'));
+const byKey = new Map();
+function toast(msg, action) {
+  const t = $('#toast');
+  t.innerHTML = esc(msg) + (action ? `<button type="button">${esc(action.label)}</button>` : '');
+  t.classList.toggle('act', !!action);
+  if (action) t.querySelector('button').onclick = () => { action.fn(); t.classList.remove('show'); };
+  t.classList.add('show');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), action ? 5000 : 2200);
+}
+function fmtDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso.replace(' UTC', 'Z').replace(' ', 'T'));
+  return isNaN(d) ? iso : d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+function searchLinks(r) {
+  const q = encodeURIComponent(`${r.artist} ${r.title}`.trim());
+  return [
+    ['Bandcamp', `https://bandcamp.com/search?q=${q}&item_type=a`],
+    ['7digital', `https://uk.7digital.com/search?q=${q}`],
+    ['Juno Download', `https://www.junodownload.com/search/?q%5Ball%5D%5B%5D=${q}`],
+    ['Beatport', `https://www.beatport.com/search?q=${q}`],
+    ['Discogs', `https://www.discogs.com/search/?q=${q}&type=release`],
+  ];
+}
+
+/* ---------- load ---------- */
+async function load() {
+  try {
+    const res = await fetch('data/feed.json?v=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) throw new Error(res.status);
+    feed = await res.json();
+  } catch {
+    feed = { releases: [], status: null };
+  }
+  all = mix(feed.releases || []);
+  all.forEach((r, i) => { r.i = i; byKey.set(r.k, r); });
+  // keep crate snapshots fresh while the record is still in the feed
+  let changed = false;
+  for (const k in crate) { const r = byKey.get(k); if (r) { crate[k].r = snap(r); changed = true; } }
+  if (changed) store.set('crate', crate);
+  drawChips(); drawStatus(); apply(); drawCrate();
+}
+
+/* Within each day, deal the records out shop by shop so one shop never floods the feed. */
+function mix(rs) {
+  const days = new Map();
+  rs.forEach(r => { if (!days.has(r.first)) days.set(r.first, []); days.get(r.first).push(r); });
+  const out = [];
+  [...days.keys()].sort().reverse().forEach(d => {
+    const piles = new Map();
+    days.get(d).forEach(r => { const s = r.offers[0]?.shop || 'x'; if (!piles.has(s)) piles.set(s, []); piles.get(s).push(r); });
+    const ps = [...piles.values()];
+    for (let i = 0; ps.some(p => i < p.length); i++) ps.forEach(p => { if (i < p.length) out.push(p[i]); });
+  });
+  return out;
+}
+
+function snap(r) {
+  const { k, artist, title, label, cat, cover, offers, digital, tracks, embeds, first } = r;
+  return { k, artist, title, label, cat, cover, offers, digital, tracks: (tracks || []).slice(0, 8), embeds, first };
+}
+
+/* ---------- filters ---------- */
+function drawChips() {
+  const shopsInFeed = [...new Set(all.flatMap(r => r.offers.map(o => o.shop)))];
+  const order = Object.keys(SHOPS).filter(s => shopsInFeed.includes(s) || (feed.shops && feed.shops[s]));
+  const c = [];
+  c.push(`<button class="chip" data-chip="search" aria-pressed="${!$('.search').hidden}" aria-label="Search"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M10 3a7 7 0 015.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1110 3zm0 2a5 5 0 100 10 5 5 0 000-10z"/></svg></button>`);
+  c.push(chip('fresh', 'New since last visit', prefs.fresh));
+  c.push(chip('unheard', 'Unheard', prefs.unheard));
+  c.push('<span class="chip-sep"></span>');
+  c.push(chip('fmt:vinyl', 'Vinyl', prefs.fmt === 'vinyl'));
+  c.push(chip('fmt:digital', 'Digital', prefs.fmt === 'digital'));
+  c.push('<span class="chip-sep"></span>');
+  for (const g in GENRES) c.push(chip('genre:' + g, GENRES[g], prefs.genres.includes(g)));
+  c.push('<span class="chip-sep"></span>');
+  for (const s of order) c.push(chip('shop:' + s, shopName(s), prefs.shops.includes(s), s));
+  $('#chipRow').innerHTML = c.join('');
+}
+function chip(id, label, on, shop) {
+  return `<button class="chip" data-chip="${esc(id)}" aria-pressed="${on ? 'true' : 'false'}">${shop ? dot(shop) : ''}${esc(label)}</button>`;
+}
+$('#chipRow').addEventListener('click', e => {
+  const b = e.target.closest('[data-chip]'); if (!b) return;
+  const [kind, val] = b.dataset.chip.split(':');
+  if (kind === 'search') {
+    const box = $('.search'); box.hidden = !box.hidden;
+    if (!box.hidden) $('#q').focus(); else if (query) { $('#q').value = ''; query = ''; apply(); }
+    drawChips(); return;
+  }
+  if (kind === 'fresh') prefs.fresh = !prefs.fresh;
+  else if (kind === 'unheard') prefs.unheard = !prefs.unheard;
+  else if (kind === 'fmt') prefs.fmt = prefs.fmt === val ? '' : val;
+  else if (kind === 'genre') prefs.genres = toggle(prefs.genres, val);
+  else if (kind === 'shop') prefs.shops = toggle(prefs.shops, val);
+  store.set('prefs', prefs); drawChips(); apply(); window.scrollTo({ top: 0 });
+});
+const toggle = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v];
+let qTimer;
+$('#q').addEventListener('input', e => { clearTimeout(qTimer); qTimer = setTimeout(() => { query = e.target.value.trim().toLowerCase(); apply(); window.scrollTo({ top: 0 }); }, 180); });
+
+function passes(r) {
+  if (skipped[r.k]) return false;
+  if (prefs.shops.length && !r.offers.some(o => prefs.shops.includes(o.shop))) return false;
+  if (prefs.fmt === 'vinyl' && !hasVinyl(r)) return false;
+  if (prefs.fmt === 'digital' && !hasDigital(r)) return false;
+  if (prefs.genres.length && r.tags.length && !r.tags.some(t => prefs.genres.includes(t))) return false;
+  if (prefs.fresh && !(r.first > (visits.previous || ''))) return false;
+  if (prefs.unheard && heard[r.k]) return false;
+  if (query) {
+    const hay = `${r.artist} ${r.title} ${r.label} ${r.cat} ${(r.raw || []).join(' ')}`.toLowerCase();
+    if (!query.split(/\s+/).every(w => hay.includes(w))) return false;
+  }
+  return true;
+}
+function apply() {
+  list = all.filter(passes);
+  rendered = 0;
+  $('#feed').innerHTML = '';
+  renderMore();
+  const empty = $('#empty');
+  if (!all.length) {
+    empty.hidden = false;
+    empty.innerHTML = feed.status === null
+      ? '<h2>No records yet</h2><p>The first nightly run hasn’t happened. On GitHub, open Actions → “Collect new releases” → Run workflow. It takes about 15 minutes.</p>'
+      : '<h2>Nothing collected</h2><p>Every shop came back empty last night. Tap the status line above for details.</p>';
+  } else if (!list.length) {
+    empty.hidden = false;
+    empty.innerHTML = '<h2>Nothing matches</h2><p>Try fewer filters.</p>';
+  } else empty.hidden = true;
+}
+function renderMore() {
+  const chunk = list.slice(rendered, rendered + PAGE);
+  $('#feed').insertAdjacentHTML('beforeend', chunk.map(card).join(''));
+  rendered += chunk.length;
+}
+new IntersectionObserver(es => { if (es.some(e => e.isIntersecting) && rendered < list.length) renderMore(); }, { rootMargin: '900px' }).observe($('#more'));
+
+function drawStatus() {
+  const st = feed.status;
+  const el = $('#status');
+  if (!st) { el.textContent = 'Waiting for the first nightly run.'; return; }
+  const bad = Object.entries(st.shops || {}).filter(([, v]) => !v.ok);
+  el.innerHTML = `Updated ${esc(fmtDate(feed.updated))} · ${all.length.toLocaleString()} records` +
+    (bad.length ? ` · <button type="button" id="statusBtn">${bad.length} shop${bad.length > 1 ? 's' : ''} need a look</button>` : '');
+  const b = $('#statusBtn');
+  if (b) b.onclick = () => sheet(`<h2>Last night’s run</h2><ul>${Object.entries(st.shops || {}).map(([s, v]) =>
+    `<li><b>${esc(shopName(s))}</b>: ${v.ok ? `${v.found} listings, ${v.new} new` : esc(v.error || 'failed')}</li>`).join('')}</ul>
+    <p>Shops change their pages now and then, which breaks the reader for that shop. The other shops keep working.</p>
+    <div class="row"><button class="btn" value="close">Close</button></div>`);
+}
+
+/* ---------- cards ---------- */
+function card(r) {
+  const saved = !!crate[r.k];
+  const isNew = r.first > (visits.previous || '') && visits.previous;
+  const tr = r.tracks || [];
+  const shown = tr.slice(0, 3);
+  const offers = r.offers.map(o => `<a class="offer${o.soldout ? ' out' : ''}" href="${esc(safe(o.url))}" target="_blank" rel="noopener">${dot(o.shop)}${esc(shopName(o.shop))}${o.price ? ` <span class="p">${esc(o.price)}</span>` : ''}${o.pre ? ' <span class="p">pre</span>' : ''}</a>`).join('');
+  const tags = [
+    isNew ? '<span class="tag new">New</span>' : '',
+    hasDigital(r) ? '<span class="tag dig">Digital</span>' : '',
+    ...(r.tags || []).map(t => `<span class="tag">${esc(GENRES[t] || t)}</span>`),
+  ].join(' ');
+  const meta = [r.label, r.cat].filter(Boolean).map(esc).join(' · ');
+  const listen = [];
+  (r.embeds || []).forEach((e, i) => {
+    if (e.t === 'yt' && e.ids?.length) listen.push(`<button class="btn" data-act="embed" data-e="${i}">${ICON.play} Watch (${e.ids.length})</button>`);
+    if (e.t === 'bc') listen.push(`<button class="btn" data-act="embed" data-e="${i}">${ICON.play} Bandcamp player</button>`);
+  });
+  if (r.digital && (r.digital.album || r.digital.track) && !(r.embeds || []).some(e => e.t === 'bc')) listen.push(`<button class="btn" data-act="embed" data-e="dig">${ICON.play} Bandcamp player</button>`);
+  const playable = tr.length > 0;
+  return `<li class="rel${heard[r.k] ? ' heard' : ''}${now && now.k === r.k ? ' playing' : ''}" data-k="${esc(r.k)}">
+    <button class="cover-btn${playable ? '' : ' none'}" data-act="play" data-t="0" aria-label="Play ${esc(r.artist)} – ${esc(r.title)}">${safe(r.cover) ? `<img class="cover" loading="lazy" src="${esc(r.cover)}" alt="" onerror="this.remove()">` : ''}</button>
+    <h3 class="who">${esc(r.artist || 'Unknown')}<br><span class="t">${esc(r.title)}</span></h3>
+    <p class="meta">${meta}${meta && tags ? ' ' : ''}${tags}</p>
+    <div class="offers">${offers}${r.digital?.u ? `<a class="offer" href="${esc(safe(r.digital.u))}" target="_blank" rel="noopener">${dot('bandcamp')}Bandcamp <span class="p">digital</span></a>` : ''}</div>
+    ${r.note ? `<p class="note">${esc(r.note)}</p>` : ''}
+    ${r.blurb ? `<p class="blurb" data-act="more">${esc(r.blurb)}</p>` : ''}
+    ${playable ? `<ul class="tracks">${shown.map((t, i) => trackRow(r, t, i)).join('')}${tr.length > 3 ? `<li><button class="more-trk" data-act="alltracks">${tr.length - 3} more track${tr.length - 3 > 1 ? 's' : ''}</button></li>` : ''}</ul>` : ''}
+    ${listen.length ? `<div class="listen">${listen.join('')}</div>` : ''}
+    <div class="embed-wrap" hidden></div>
+    <div class="actions">
+      <button class="btn save${saved ? ' on' : ''}" data-act="save" aria-pressed="${saved}">${ICON.heart}${saved ? 'In crate' : 'Save'}</button>
+      <button class="btn ghost" data-act="skip" aria-label="Not for me">${ICON.x}Skip</button>
+      <span class="spacer"></span>
+      ${hasDigital(r) ? '' : `<button class="btn ghost" data-act="finddig">Find digital</button>`}
+    </div>
+  </li>`;
+}
+function trackRow(r, t, i) {
+  const on = now && now.k === r.k && now.ti === i;
+  return `<li><button class="trk${on ? ' on' : ''}" data-act="play" data-t="${i}"><span class="ic">${ICON.play}</span><span class="nm">${esc(t.n || 'Track ' + (i + 1))}</span>${on && !audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}</button></li>`;
+}
+
+$('#feed').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const li = b.closest('.rel'); const r = byKey.get(li.dataset.k); if (!r) return;
+  const act = b.dataset.act;
+  if (act === 'play') {
+    if (!r.tracks?.length) { const first = li.querySelector('[data-act="embed"]'); if (first) first.click(); return; }
+    const ti = +b.dataset.t;
+    if (now && now.k === r.k && now.ti === ti) { audio.paused ? audio.play() : audio.pause(); return; }
+    play(r, ti);
+  } else if (act === 'save') { toggleSave(r); }
+  else if (act === 'skip') {
+    skipped[r.k] = Date.now(); store.set('skipped', skipped); li.remove();
+    list = list.filter(x => x.k !== r.k); rendered = Math.max(0, rendered - 1);
+    toast('Skipped', { label: 'Undo', fn: () => { delete skipped[r.k]; store.set('skipped', skipped); apply(); } });
+  } else if (act === 'more') b.classList.toggle('open');
+  else if (act === 'alltracks') {
+    li.querySelector('.tracks').innerHTML = r.tracks.map((t, i) => trackRow(r, t, i)).join('');
+  } else if (act === 'embed') showEmbed(li, r, b.dataset.e);
+  else if (act === 'finddig') digitalSheet(r);
+});
+
+function showEmbed(li, r, which) {
+  const wrap = li.querySelector('.embed-wrap');
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  let html = '';
+  const bcFrame = (album, track) => {
+    const path = album ? `album=${album}/` + (track ? `track=${track}/` : '') : `track=${track}/`;
+    const col = dark ? 'bgcol=1a1a19/linkcol=8a9aff' : 'bgcol=ffffff/linkcol=2440ff';
+    return `<iframe referrerpolicy="strict-origin-when-cross-origin" style="height:${album ? 240 : 120}px" src="https://bandcamp.com/EmbeddedPlayer/${path}size=large/${col}/artwork=none/tracklist=${album ? 'true' : 'false'}/transparent=true/" title="Bandcamp player" loading="lazy"></iframe>`;
+  };
+  if (which === 'dig') html = bcFrame(r.digital.album, r.digital.track);
+  else {
+    const e = (r.embeds || [])[+which];
+    if (e?.t === 'yt') html = e.ids.map(id => `<iframe referrerpolicy="strict-origin-when-cross-origin" style="aspect-ratio:16/9;height:auto" src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0&playsinline=1" title="YouTube" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe>`).join('<div style="height:6px"></div>');
+    if (e?.t === 'bc') html = bcFrame(e.album, e.track);
+  }
+  if (audio && !audio.paused) audio.pause();
+  wrap.innerHTML = html; wrap.hidden = false;
+  heard[r.k] = Date.now(); store.set('heard', heard);
+}
+
+/* ---------- crate ---------- */
+function toggleSave(r) {
+  if (crate[r.k]) { delete crate[r.k]; toast('Removed from crate'); }
+  else { crate[r.k] = { s: Date.now(), r: snap(r) }; toast('Saved to crate'); }
+  store.set('crate', crate);
+  document.querySelectorAll(`.rel[data-k="${CSS.escape(r.k)}"] [data-act="save"]`).forEach(b => {
+    const on = !!crate[r.k]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.innerHTML = ICON.heart + (on ? 'In crate' : 'Save');
+  });
+  syncPlayerSave(); drawCrate();
+}
+function groupOf(entry) {
+  const r = entry.r;
+  if (entry.shop) return entry.shop;
+  const avail = r.offers.find(o => !o.soldout) || r.offers[0];
+  if (avail) return avail.shop;
+  return r.digital ? 'digital' : 'other';
+}
+function drawCrate() {
+  const entries = Object.values(crate).sort((a, b) => b.s - a.s);
+  const open = entries.filter(e => !e.b), bought = entries.filter(e => e.b);
+  $('#crateCount').textContent = open.length; $('#crateCount').dataset.n = open.length;
+  $('#crateSummary').textContent = open.length ? `${open.length} record${open.length > 1 ? 's' : ''} to buy` : 'Your crate is empty. Tap Save on anything you like.';
+  const groups = new Map();
+  open.forEach(e => { const g = groupOf(e); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); });
+  const order = [...groups.keys()].sort((a, b) => groups.get(b).length - groups.get(a).length);
+  let html = order.map(g => {
+    const items = groups.get(g);
+    const total = sumPrices(items.map(e => (e.r.offers.find(o => o.shop === g) || {}).price));
+    return `<section class="shop-group"><h2>${dot(g)}${esc(shopName(g))} <small>${items.length} · ${esc(total)}</small></h2>${items.map(citem).join('')}</section>`;
+  }).join('');
+  if (bought.length) html += `<details class="bought-list"><summary>Bought (${bought.length})</summary>${bought.map(citem).join('')}<button class="btn ghost" data-cact="clearbought">Clear bought</button></details>`;
+  $('#crate').innerHTML = html;
+}
+function sumPrices(prices) {
+  const sums = {};
+  prices.filter(Boolean).forEach(p => { const m = /^(\D*?)\s?([\d.,]+)/.exec(p); if (m) sums[m[1] || ''] = (sums[m[1] || ''] || 0) + parseFloat(m[2].replace(',', '.')); });
+  return Object.entries(sums).map(([c, v]) => `${c}${v.toFixed(2)}`).join(' + ') || 'no prices';
+}
+function citem(e) {
+  const r = e.r, g = groupOf(e);
+  const offers = r.offers.map(o => `<a class="offer${o.shop === g ? ' pick' : ''}${o.soldout ? ' out' : ''}" href="${esc(safe(o.url))}" target="_blank" rel="noopener">${dot(o.shop)}${esc(shopName(o.shop))}${o.price ? ` <span class="p">${esc(o.price)}</span>` : ''}${o.soldout ? ' <span class="p">sold out</span>' : ''}</a>`).join('');
+  const choices = [...new Set([...r.offers.map(o => o.shop), ...(r.digital ? ['digital'] : [])])];
+  const dig = r.digital?.u ? `<a class="offer" href="${esc(safe(r.digital.u))}" target="_blank" rel="noopener">${dot('bandcamp')}Bandcamp <span class="p">digital</span></a>` : '';
+  return `<article class="citem${e.b ? ' bought' : ''}" data-k="${esc(r.k)}">
+    <span class="cv">${safe(r.cover) ? `<img class="cover" src="${esc(r.cover)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>
+    <h3 class="who">${esc(r.artist)}<br><span class="t">${esc(r.title)}</span></h3>
+    <p class="meta">${[r.label, r.cat].filter(Boolean).map(esc).join(' · ')}</p>
+    <div class="row"><span class="lbl">Buy</span>${offers}${dig}</div>
+    <div class="row digital"><span class="lbl">Digital</span>${searchLinks(r).map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</div>
+    <div class="row acts">
+      ${choices.length > 1 ? `<select class="move" data-cact="move" aria-label="Buy from">${choices.map(c => `<option value="${esc(c)}"${c === g ? ' selected' : ''}>Buy from ${esc(shopName(c))}</option>`).join('')}</select>` : ''}
+      <span class="spacer"></span>
+      ${r.tracks?.length ? `<button class="btn ghost" data-cact="play" aria-label="Play">${ICON.play}</button>` : ''}
+      <button class="btn${e.b ? '' : ' primary'}" data-cact="bought">${e.b ? 'Not bought' : 'Bought'}</button>
+      <button class="btn ghost" data-cact="remove" aria-label="Remove">${ICON.x}</button>
+    </div>
+  </article>`;
+}
+$('#crate').addEventListener('click', e => {
+  const b = e.target.closest('[data-cact]'); if (!b || b.tagName === 'SELECT') return;
+  if (b.dataset.cact === 'clearbought') { for (const k in crate) if (crate[k].b) delete crate[k]; store.set('crate', crate); drawCrate(); return; }
+  const k = b.closest('.citem')?.dataset.k; const entry = crate[k]; if (!entry) return;
+  const act = b.dataset.cact;
+  if (act === 'bought') { entry.b = entry.b ? 0 : Date.now(); }
+  else if (act === 'remove') { delete crate[k]; toast('Removed', { label: 'Undo', fn: () => { crate[k] = entry; store.set('crate', crate); drawCrate(); } }); }
+  else if (act === 'play') { play(byKey.get(k) || entry.r, 0); return; }
+  store.set('crate', crate); drawCrate();
+  document.querySelectorAll(`.rel[data-k="${CSS.escape(k)}"] [data-act="save"]`).forEach(x => { const on = !!crate[k]; x.classList.toggle('on', on); x.innerHTML = ICON.heart + (on ? 'In crate' : 'Save'); });
+});
+$('#crate').addEventListener('change', e => {
+  const s = e.target.closest('select[data-cact="move"]'); if (!s) return;
+  const k = s.closest('.citem').dataset.k; crate[k].shop = s.value; store.set('crate', crate); drawCrate();
+});
+
+function listText() {
+  const open = Object.values(crate).filter(e => !e.b);
+  const groups = {};
+  open.forEach(e => { (groups[groupOf(e)] ||= []).push(e); });
+  return Object.entries(groups).map(([g, es]) => `${shopName(g).toUpperCase()}\n` + es.map(e => {
+    const r = e.r, o = r.offers.find(x => x.shop === g);
+    const url = o?.url || r.digital?.u || '';
+    return `- ${r.artist} – ${r.title}${r.cat ? ` [${r.cat}]` : ''}${o?.price ? ` ${o.price}` : ''}${url ? `\n  ${url}` : ''}${r.digital?.u && g !== 'digital' ? `\n  digital: ${r.digital.u}` : ''}`;
+  }).join('\n')).join('\n\n');
+}
+$('#copyList').onclick = async () => {
+  const t = listText();
+  if (!t) { toast('Crate is empty'); return; }
+  try { await navigator.clipboard.writeText(t); toast('List copied'); }
+  catch { sheet(`<h2>Your list</h2><textarea readonly>${esc(t)}</textarea><div class="row"><button class="btn" value="close">Close</button></div>`); }
+};
+$('#backup').onclick = () => {
+  const data = JSON.stringify({ crate, skipped, v: 1 });
+  sheet(`<h2>Back up or move your crate</h2>
+    <p>Your crate lives on this device. To move it to another phone or browser, copy this text there and tap Restore.</p>
+    <textarea id="bk">${esc(data)}</textarea>
+    <div class="row"><button class="btn primary" type="button" id="bkCopy">Copy</button><button class="btn" type="button" id="bkRestore">Restore from text</button><button class="btn ghost" value="close">Close</button></div>`);
+  $('#bkCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#bk').value); toast('Copied'); } catch { $('#bk').select(); } };
+  $('#bkRestore').onclick = () => {
+    try {
+      const d = JSON.parse($('#bk').value);
+      Object.assign(crate, d.crate || {}); Object.assign(skipped, d.skipped || {});
+      store.set('crate', crate); store.set('skipped', skipped); drawCrate(); apply(); $('#sheet').close(); toast('Restored');
+    } catch { toast('That text isn’t a backup'); }
+  };
+};
+
+function digitalSheet(r) {
+  sheet(`<h2>Find a digital copy</h2><p>${esc(r.artist)} – ${esc(r.title)}</p><ul>${searchLinks(r).map(([n, u]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a></li>`).join('')}</ul><div class="row"><button class="btn" value="close">Close</button></div>`);
+}
+function sheet(html) { $('#sheetBody').innerHTML = html; const d = $('#sheet'); if (d.showModal) d.showModal(); else d.setAttribute('open', ''); }
+
+/* ---------- player ---------- */
+const audio = $('#audio');
+function play(r, ti) {
+  const t = r.tracks?.[ti]; if (!t || !safe(t.u)) return;
+  now = { k: r.k, ti, r };
+  audio.src = t.u;
+  audio.play().catch(() => toast('Tap play to start'));
+  heard[r.k] = Date.now(); store.set('heard', heard);
+  $('#player').hidden = false;
+  $('#plCover').style.backgroundImage = safe(r.cover) ? `url("${r.cover.replace(/"/g, '%22')}")` : '';
+  $('#plTrack').textContent = t.n || `Track ${ti + 1}`;
+  $('#plRel').textContent = `${r.artist} – ${r.title} · ${shopName(r.offers?.[0]?.shop || '')}`;
+  syncPlayerSave(); paintPlaying();
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: t.n || r.title, artist: r.artist, album: r.title, artwork: safe(r.cover) ? [{ src: r.cover, sizes: '300x300' }] : [] });
+  }
+}
+function paintPlaying() {
+  document.querySelectorAll('.rel.playing').forEach(el => el.classList.remove('playing'));
+  if (!now) return;
+  const li = document.querySelector(`.rel[data-k="${CSS.escape(now.k)}"]`);
+  if (!li) return;
+  li.classList.add('playing'); li.classList.add('heard');
+  li.querySelectorAll('.trk').forEach(b => {
+    const on = +b.dataset.t === now.ti;
+    b.classList.toggle('on', on);
+    b.querySelector('.eq')?.remove();
+    if (on && !audio.paused) b.insertAdjacentHTML('beforeend', '<span class="eq"><i></i><i></i><i></i></span>');
+  });
+}
+function nextTrack() {
+  if (!now) return;
+  const r = now.r;
+  if (now.ti + 1 < (r.tracks || []).length) play(r, now.ti + 1); else nextRecord();
+}
+function prevTrack() { if (now && now.ti > 0) play(now.r, now.ti - 1); else if (now) audio.currentTime = 0; }
+function nextRecord() {
+  if (!now) return;
+  const idx = list.findIndex(x => x.k === now.k);
+  for (let i = idx + 1; i < list.length; i++) {
+    if (list[i].tracks?.length) {
+      while (rendered <= i && rendered < list.length) renderMore();
+      play(list[i], 0);
+      const li = document.querySelector(`.rel[data-k="${CSS.escape(list[i].k)}"]`);
+      if (li && document.visibilityState === 'visible' && !$('#feedView').hidden) li.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+  }
+  toast('That’s the end of the list');
+}
+function syncPlayerSave() { const on = !!(now && crate[now.k]); $('#plSave').classList.toggle('on', on); $('#plSave').setAttribute('aria-pressed', on); }
+audio.addEventListener('ended', nextTrack);
+audio.addEventListener('play', () => { $('#plIcon').setAttribute('d', ICON.pause); $('#plToggle').setAttribute('aria-label', 'Pause'); paintPlaying(); });
+audio.addEventListener('pause', () => { $('#plIcon').setAttribute('d', ICON.resume); $('#plToggle').setAttribute('aria-label', 'Play'); paintPlaying(); });
+audio.addEventListener('timeupdate', () => { $('#prog').style.width = audio.duration ? (100 * audio.currentTime / audio.duration) + '%' : '0'; });
+audio.addEventListener('error', () => {
+  if (!now) return;
+  const t = now.r.tracks?.[now.ti];
+  if (t?.bc) { toast('Bandcamp clip has expired — use the Bandcamp player'); const li = document.querySelector(`.rel[data-k="${CSS.escape(now.k)}"]`); const b = li?.querySelector('[data-act="embed"]'); if (b) b.click(); return; }
+  toast('Clip unavailable, skipping'); setTimeout(nextTrack, 600);
+});
+$('#plToggle').onclick = () => { if (!now) return; audio.paused ? audio.play() : audio.pause(); };
+$('#plNext').onclick = nextTrack;
+$('#plSkip').onclick = nextRecord;
+$('#plSave').onclick = () => { if (now) toggleSave(byKey.get(now.k) || now.r); };
+$('.pl-text').onclick = () => { if (!now) return; showView('feed'); const li = document.querySelector(`.rel[data-k="${CSS.escape(now.k)}"]`); li?.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+if ('mediaSession' in navigator) {
+  const ms = navigator.mediaSession;
+  ms.setActionHandler('play', () => audio.play());
+  ms.setActionHandler('pause', () => audio.pause());
+  ms.setActionHandler('nexttrack', nextTrack);
+  ms.setActionHandler('previoustrack', prevTrack);
+}
+
+/* ---------- views ---------- */
+function showView(v) {
+  document.querySelectorAll('.tab').forEach(t => { const on = t.dataset.view === v; t.classList.toggle('on', on); t.setAttribute('aria-selected', on); });
+  $('#feedView').hidden = v !== 'feed'; $('#crateView').hidden = v !== 'crate'; $('#filters').hidden = v !== 'feed';
+  if (v === 'crate') drawCrate();
+  window.scrollTo({ top: 0 });
+}
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => showView(t.dataset.view));
+$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') e.target.close(); });
+
+load();
+}
