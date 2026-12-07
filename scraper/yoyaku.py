@@ -4,7 +4,7 @@ import re
 
 from bs4 import BeautifulSoup
 
-from .common import USER_AGENTS, cached_tracks, clean, dump_debug, genre_groups, item, log, page_text, session
+from .common import USER_AGENTS, cached_tracks, clean, dump_debug, genre_groups, item, log, page_text, session, smart_case
 
 BASE = "https://yoyaku.io"
 
@@ -18,7 +18,7 @@ def parse(page_html, tags=None):
         if not play or not title_a:
             continue
         pid = play["data-product"]
-        artists = [clean(a.get_text()) for a in li.select(".product-artists a")]
+        artists = [smart_case(a.get_text()) for a in li.select(".product-artists a")]
         label = li.select_one(".product-label-name")
         sku = li.select_one(".product-sku")
         feats = li.select_one(".product-features")

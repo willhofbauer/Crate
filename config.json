@@ -36,7 +36,7 @@
       "name": "Decks.de",
       "enabled": true,
       "pages": 1,
-      "clip_lookups_per_run": 60,
+      "clip_lookups_per_run": 150,
       "sections": {
         "techno": [
           "ten"
@@ -49,7 +49,7 @@
     "yoyaku": {
       "name": "Yoyaku",
       "enabled": true,
-      "clip_lookups_per_run": 60,
+      "clip_lookups_per_run": 150,
       "styles": {
         "house": [
           "deep-house",

@@ -1,6 +1,8 @@
 # Crate
 
-One scrolling feed of new records from Hard Wax, Dubwise Vinyl and your Bandcamp feed. Juno, Phonica and Boomkat turn away automatic requests, so the app links to their new releases instead. Tap a track to hear the shop's clip, save what you like to your crate, and buy from the crate shop by shop.
+One scrolling feed of new records from Hard Wax, Idle Hands, Honest Jon's, Decks.de, Yoyaku, Meditations, Dubwise Vinyl and your Bandcamp feed. Juno, Phonica, Boomkat and Sounds of the Universe turn away automatic requests, so the app links to them instead.
+
+To try a new shop before adding it, run the *Check shop pages* workflow with its address, then *Try shops* with its name once it has a reader: neither saves anything. Tap a track to hear the shop's clip, save what you like to your crate, and buy from the crate shop by shop.
 
 - **Every morning** GitHub runs a small program that reads each shop's new-releases pages and your Bandcamp feed, merges records that more than one shop sells, and looks on Bandcamp for a digital version of vinyl-only releases.
 - **The app** lives at https://crate-wh.vercel.app (its own Vercel project, separate from your website). Vercel republishes it whenever the morning run saves a new feed. Add it to your iPhone's home screen and it opens like an app. It isn't linked from anywhere and search engines are asked not to list it.

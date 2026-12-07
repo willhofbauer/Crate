@@ -207,7 +207,7 @@ def formats_from_text(text):
 
 # Genre groups used by the app's filter chips. Order matters: first match wins for display.
 GENRE_GROUPS = {
-    "dub": ["dub", "reggae", "dancehall", "roots", "steppers", "rocksteady", "ska", "lovers rock", "sound system"],
+    "dub": ["dub", "reggae", "dancehall", "roots reggae", "steppers", "rocksteady", "ska", "lovers rock", "sound system"],
     "techno": ["techno", "electro", "ebm", "industrial", "acid", "detroit"],
     "house": ["house", "garage", "disco", "minimal", "balearic", "chicago", "boogie"],
     "leftfield": ["ambient", "drone", "experimental", "leftfield", "electronica", "idm", "downbeat", "avant",

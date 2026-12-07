@@ -5,7 +5,7 @@ import re
 
 from bs4 import BeautifulSoup
 
-from .common import cached_tracks, clean, dump_debug, genre_groups, get, item, log, page_text
+from .common import cached_tracks, clean, dump_debug, genre_groups, get, item, log, page_text, smart_case
 
 BASE = "https://www.decks.de"
 LIST = BASE + "/decks/workfloor/lists/list_db.php?now_Was=news&wo={section}&aktuell={page}"
@@ -42,12 +42,12 @@ def parse(page_html, tags=None):
             num = re.search(r"\d+[.,]\d{2}", price.get_text())
             price_txt = f"€{num.group(0).replace(',', '.')}" if num else ""
         styles = [clean(s.get_text()) for s in soup.select(".LStyle")]
-        fmt = get_text(".LFormat")
+        fmt = re.sub(r"\s*\d{1,2}\.\d{1,2}\.\d{2,4}\s*$", "", get_text(".LFormat"))
         names = [clean(t.get_text(" ")) for t in soup.select(".SoundList .OneListen a")]
         text = clean(soup.get_text(" ")).lower()
         out.append(item(
             "decks", code,
-            artist=get_text(".LArtist"), title=get_text(".LTitel"), label=get_text(".LLabel"),
+            artist=smart_case(get_text(".LArtist")), title=smart_case(get_text(".LTitel")), label=smart_case(get_text(".LLabel")),
             cat=get_text(".LLabelcat"), url=link["href"] if link else f"{BASE}/decks/workfloor/lists/findTrack.php?code={code}",
             cover=_cover(code), price=price_txt, formats=["vinyl"], fmt=fmt,
             tags=sorted(set(list(tags or []) + genre_groups(*styles))), raw_tags=list(dict.fromkeys(styles))[:5],

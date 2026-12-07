@@ -47,7 +47,10 @@ def parse(products):
         variants = p.get("variants") or []
         price = variants[0].get("price") if variants else ""
         try:
-            price = f"¥{int(float(price)):,}" if price else ""
+            yen = float(price) if price else 0
+            if 0 < yen < 300:      # the shop's list gives yen in hundredths
+                yen *= 100
+            price = f"¥{round(yen):,}" if yen else ""
         except ValueError:
             price = ""
         genres = [t for t in tags if "/" in t or t.lower() in ("electronic", "ambient", "jazz", "dub", "reggae", "house", "techno")]
