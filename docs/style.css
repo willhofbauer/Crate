@@ -157,3 +157,4 @@ details.bought-list summary{cursor:pointer;font-weight:600;margin:18px 4px 8px;c
 
 .citem .row.acts{flex-wrap:nowrap}
 .citem .row.acts select{flex:1 1 auto;max-width:60%}
+.status a{color:var(--accent)}

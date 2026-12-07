@@ -11,7 +11,7 @@ API = "https://bandcamp.com/api"
 
 
 def _headers(identity=None):
-    h = {"User-Agent": USER_AGENTS[0], "Accept": "application/json, text/plain, */*"}
+    h = {"User-Agent": "bandcamp-api/1.0", "Accept": "application/json, text/plain, */*"}
     if identity:
         h["Cookie"] = f"identity={identity}"
     return h
@@ -101,11 +101,41 @@ def scrape(cfg, state):
 
 # ---------------------------------------------------------------- digital lookup
 
+_search_note = {}
+
+
 def _search(q):
-    r = session.get(f"{API}/fuzzysearch/1/app_autocomplete", params={"q": q.replace(",", " "), "param_with_locations": "true"},
-                    headers=_headers(), timeout=20)
-    r.raise_for_status()
-    return (r.json() or {}).get("results") or []
+    """Bandcamp's public search: the website's own search API first, then the app's."""
+    q = q.replace(",", " ")
+    tries = [
+        ("POST", f"{API}/bcsearch_public_api/1/autocomplete_elastic",
+         {"json": {"search_text": q, "search_filter": "a", "full_page": False, "fan_id": None}}),
+        ("GET", f"{API}/fuzzysearch/1/app_autocomplete",
+         {"params": {"q": q, "param_with_locations": "true"}, "headers": {"User-Agent": "bandcamp-api/1.0"}}),
+    ]
+    problems = []
+    for method, url, kw in tries:
+        headers = _headers()
+        headers.update(kw.pop("headers", {}))
+        r = session.request(method, url, headers=headers, timeout=20, **kw)
+        try:
+            data = r.json() or {}
+        except ValueError:
+            problems.append(f"{url.rsplit('/', 1)[-1]}: {r.status_code} {r.headers.get('content-type', '')} {r.text[:80]!r}")
+            continue
+        results = (data.get("auto") or {}).get("results") or data.get("results") or []
+        out = []
+        for res in results:
+            link = res.get("item_url_path") or res.get("url") or ""
+            if link.startswith("/"):
+                link = (res.get("item_url_root") or "").rstrip("/") + link
+            out.append({"type": res.get("type"), "id": res.get("id"), "name": res.get("name"),
+                        "band_name": res.get("band_name"), "url": link})
+        return out
+    if not _search_note:
+        _search_note["shown"] = True
+        log("  bandcamp search gave no usable answer: " + " | ".join(problems))
+    raise RuntimeError("no usable answer from Bandcamp search")
 
 
 def best_match(results, artist, title, label=""):
@@ -137,8 +167,11 @@ def lookup(releases, state, cfg):
     cache = state.setdefault("bandcamp_lookup", {})
     retry = int(cfg.get("retry_after_days", 14))
     budget = int(cfg.get("max_per_run", 100))
-    done = 0
+    done = fails = 0
     for rel in releases:
+        if fails >= 3:
+            log("  bandcamp search isn't answering; stopping the digital lookup for this run")
+            break
         if rel.get("digital") or any("digital" in o["formats"] for o in rel["offers"]) or any(o["shop"] == "bandcamp" for o in rel["offers"]):
             continue
         key = rel["k"]
@@ -155,7 +188,9 @@ def lookup(releases, state, cfg):
             m = best_match(results, rel["artist"], rel["title"], rel.get("label", ""))
         except Exception as e:
             log(f"  bandcamp search failed for {rel['artist']} - {rel['title']}: {e}")
+            fails += 1
             continue
+        fails = 0
         entry = {"d": today()}
         if m:
             entry.update({"u": m.get("url") or m.get("item_url_path"), "n": clean(m.get("name")), "b": clean(m.get("band_name"))})

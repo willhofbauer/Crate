@@ -21,7 +21,7 @@
     },
     "juno": {
       "name": "Juno",
-      "enabled": true,
+      "enabled": false,
       "pages_per_genre": 1,
       "genres": {
         "house": [
@@ -41,7 +41,9 @@
           "ambient-drone",
           "experimental-electronic"
         ]
-      }
+      },
+      "browse": "https://www.juno.co.uk/all/this-week/",
+      "_note": "Juno turns away automatic requests from GitHub, so it is off. The app links to its new releases instead."
     },
     "phonica": {
       "name": "Phonica",
@@ -87,13 +89,15 @@
     },
     "boomkat": {
       "name": "Boomkat",
-      "enabled": true,
+      "enabled": false,
       "listings": [
         "format_vinyl",
         "format_download"
       ],
       "pages": 2,
-      "audio_lookups_per_run": 25
+      "audio_lookups_per_run": 25,
+      "browse": "https://boomkat.com/new-releases",
+      "_note": "Boomkat turns away automatic requests from GitHub, so it is off. The app links to its new releases instead."
     },
     "dubwise": {
       "name": "Dubwise Vinyl",

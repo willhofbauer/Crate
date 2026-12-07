@@ -1,9 +1,10 @@
-"""Phonica (London). The site sits behind a bot wall, so pages load in a headless browser."""
+"""Phonica (London). Genre listings with clips for every track. If the shop turns
+automatic requests away, it is skipped for that run rather than worked around."""
 import re
 
 from bs4 import BeautifulSoup
 
-from .common import browser, clean, dump_debug, item, log, new_page, smart_case
+from .common import clean, dump_debug, get, item, log, smart_case
 
 BASE = "https://www.phonicarecords.com"
 AUDIO_CDN = "https://dmpqep8cljqhc.cloudfront.net/"
@@ -54,33 +55,25 @@ def parse(page_html, tags=None):
 
 def scrape(cfg, state):
     results = {}
-    pw, b = browser()
-    try:
-        page = new_page(b)
-        for group, cats in (cfg.get("genres") or {}).items():
-            for cat_id, slug in cats:
-                url = f"{BASE}/genre/{cat_id}/{slug}/all/latest/desc/0"
-                log(f"phonica: {url}")
-                try:
-                    page.goto(url, timeout=60000, wait_until="domcontentloaded")
-                    page.wait_for_selector("#archive-grid-view", timeout=45000)
-                    html = page.content()
-                except Exception as e:
-                    log(f"  failed: {e}")
-                    try:
-                        dump_debug(f"phonica_{slug}.html", page.content())
-                    except Exception:
-                        pass
-                    continue
-                found = parse(html, [group])
-                if not found:
-                    dump_debug(f"phonica_{slug}.html", html)
-                for it in found:
-                    if it["id"] in results:
-                        results[it["id"]]["tags"] = sorted(set(results[it["id"]]["tags"]) | {group})
-                    else:
-                        results[it["id"]] = it
-    finally:
-        b.close()
-        pw.stop()
+    refused = 0
+    for group, cats in (cfg.get("genres") or {}).items():
+        for cat_id, slug in cats:
+            url = f"{BASE}/genre/{cat_id}/{slug}/all/latest/desc/0"
+            log(f"phonica: {url}")
+            try:
+                html = get(url, referer=BASE + "/").text
+            except Exception as e:
+                log(f"  failed: {e}")
+                refused += 1
+                continue
+            found = parse(html, [group])
+            if not found:
+                dump_debug(f"phonica_{slug}.html", html)
+            for it in found:
+                if it["id"] in results:
+                    results[it["id"]]["tags"] = sorted(set(results[it["id"]]["tags"]) | {group})
+                else:
+                    results[it["id"]] = it
+    if not results and refused:
+        raise RuntimeError("Phonica turned away automatic requests, so it was skipped")
     return list(results.values())

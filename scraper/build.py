@@ -104,7 +104,11 @@ def main():
 
     for name, mod in SOURCES.items():
         scfg = (cfg.get("shops") or {}).get(name, {})
-        if not scfg.get("enabled", True) or (only and name not in only):
+        if not scfg.get("enabled", True):
+            for iid in [i for i, it in pool.items() if it["shop"] == name]:
+                del pool[iid]          # a shop switched off leaves the feed
+            continue
+        if only and name not in only:
             continue
         log(f"--- {scfg.get('name', name)}")
         try:
@@ -157,7 +161,8 @@ def main():
 
     releases = releases[: int(cfg.get("max_releases", 3000))]
     status["releases"] = len(releases)
-    save(FEED, {"updated": status["run"], "status": status, "shops": {k: v.get("name", k) for k, v in cfg.get("shops", {}).items()}, "releases": releases})
+    save(FEED, {"updated": status["run"], "status": status, "shops": {k: v.get("name", k) for k, v in cfg.get("shops", {}).items()},
+                "browse": [{"name": v.get("name", k), "url": v["browse"]} for k, v in cfg.get("shops", {}).items() if not v.get("enabled", True) and v.get("browse")], "releases": releases})
     save(STATE, state)
     log(f"wrote {len(releases)} releases to {FEED}")
     bad = [k for k, v in status["shops"].items() if not v.get("ok")]

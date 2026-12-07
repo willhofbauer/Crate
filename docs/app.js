@@ -184,8 +184,10 @@ function drawStatus() {
   const el = $('#status');
   if (!st) { el.textContent = 'Waiting for the first nightly run.'; return; }
   const bad = Object.entries(st.shops || {}).filter(([, v]) => !v.ok);
+  const browse = (feed.browse || []).filter(b => safe(b.url));
   el.innerHTML = `Updated ${esc(fmtDate(feed.updated))} · ${all.length.toLocaleString()} records` +
-    (bad.length ? ` · <button type="button" id="statusBtn">${bad.length} shop${bad.length > 1 ? 's' : ''} need a look</button>` : '');
+    (bad.length ? ` · <button type="button" id="statusBtn">${bad.length} shop${bad.length > 1 ? 's' : ''} need a look</button>` : '') +
+    (browse.length ? `<br>Also new at ${browse.map(b => `<a href="${esc(b.url)}" target="_blank" rel="noopener">${esc(b.name)}</a>`).join(' · ')}` : '');
   const b = $('#statusBtn');
   if (b) b.onclick = () => sheet(`<h2>Last night’s run</h2><ul>${Object.entries(st.shops || {}).map(([s, v]) =>
     `<li><b>${esc(shopName(s))}</b>: ${v.ok ? `${v.found} listings, ${v.new} new` : esc(v.error || 'failed')}</li>`).join('')}</ul>

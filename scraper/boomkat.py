@@ -83,6 +83,8 @@ def scrape(cfg, state):
                 page = get(url, referer=BASE + "/").text
             except Exception as e:
                 log(f"  failed: {e}")
+                if "403" in str(e):
+                    raise RuntimeError("This shop turns away automatic requests, so it was skipped")
                 break
             found = parse(page, listing)
             if not found:
