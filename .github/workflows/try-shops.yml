@@ -1,0 +1,27 @@
+name: Try shops
+
+on:
+  workflow_dispatch:
+    inputs:
+      shops:
+        description: "Shop names from config.json, separated by spaces"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install requests==2.32.3 beautifulsoup4==4.12.3
+      - name: Try
+        env:
+          SHOPS: ${{ inputs.shops }}
+        run: python -m scraper --dry $SHOPS

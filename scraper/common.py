@@ -76,6 +76,43 @@ def refused_page(html):
     return bool(REFUSAL.search(page_title(html))) or (len(html or "") < 20000 and bool(REFUSAL.search((html or "")[:4000])))
 
 
+TURNED_AWAY = "This shop turns away automatic requests, so it was skipped"
+
+
+def page_text(url, referer=None, **kwargs):
+    """Fetch a page politely. A refusal or a bot screen stops this shop for the run."""
+    try:
+        r = get(url, referer=referer, tries=2, **kwargs)
+    except requests.HTTPError as e:
+        if any(code in str(e) for code in ("401", "403", "429")):
+            raise RuntimeError(TURNED_AWAY)
+        raise
+    if refused_page(r.text):
+        raise RuntimeError(TURNED_AWAY)
+    return r.text
+
+
+def cached_tracks(state, cache_name, item_id, budget, fetch):
+    """Per-release clip lookups, cached so each release page is only opened once.
+    budget is a one-item list holding how many lookups this run may still make."""
+    cache = state.setdefault(cache_name, {})
+    hit = cache.get(item_id)
+    if hit is not None and (hit.get("tracks") or days_ago(hit.get("d")) < 10):
+        return hit.get("tracks") or [], hit.get("extra") or {}
+    if budget[0] <= 0:
+        return [], {}
+    budget[0] -= 1
+    try:
+        tracks, extra = fetch()
+    except RuntimeError:
+        raise
+    except Exception as e:
+        log(f"  clip lookup failed for {item_id}: {e}")
+        tracks, extra = [], {}
+    cache[item_id] = {"tracks": tracks, "extra": extra, "d": today()}
+    return tracks, extra
+
+
 def dump_debug(name, text):
     """Keep the raw page when a parser finds nothing, so it can be fixed later."""
     os.makedirs(DEBUG_DIR, exist_ok=True)

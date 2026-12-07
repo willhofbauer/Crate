@@ -19,6 +19,64 @@
         ]
       }
     },
+    "idlehands": {
+      "name": "Idle Hands",
+      "enabled": true,
+      "pages": [
+        "/"
+      ]
+    },
+    "honestjons": {
+      "name": "Honest Jon's",
+      "enabled": true,
+      "pages": 2,
+      "clip_lookups_per_run": 40
+    },
+    "decks": {
+      "name": "Decks.de",
+      "enabled": true,
+      "pages": 1,
+      "clip_lookups_per_run": 60,
+      "sections": {
+        "techno": [
+          "ten"
+        ],
+        "house": [
+          "hon"
+        ]
+      }
+    },
+    "yoyaku": {
+      "name": "Yoyaku",
+      "enabled": true,
+      "clip_lookups_per_run": 60,
+      "styles": {
+        "house": [
+          "deep-house",
+          "minimal"
+        ],
+        "techno": [
+          "techno",
+          "electro"
+        ],
+        "dub": [
+          "dub-techno",
+          "dub"
+        ]
+      }
+    },
+    "meditations": {
+      "name": "Meditations",
+      "enabled": true,
+      "collection": "new-arrivals-1",
+      "limit": 100
+    },
+    "dubwise": {
+      "name": "Dubwise Vinyl",
+      "enabled": true,
+      "collection": "latest-arrivals",
+      "limit": 80
+    },
     "juno": {
       "name": "Juno",
       "enabled": false,
@@ -101,11 +159,11 @@
       "browse": "https://boomkat.com/new-releases",
       "_note": "Boomkat turns away automatic requests from GitHub, so it is off. The app links to its new releases instead."
     },
-    "dubwise": {
-      "name": "Dubwise Vinyl",
-      "enabled": true,
-      "collection": "latest-arrivals",
-      "limit": 80
+    "soundsoftheuniverse": {
+      "name": "Sounds of the Universe",
+      "enabled": false,
+      "browse": "https://soundsoftheuniverse.com/",
+      "_note": "Sounds of the Universe turns away automatic requests, so it is off. The app links to the shop instead."
     },
     "bandcamp": {
       "name": "Bandcamp",

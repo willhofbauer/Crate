@@ -6,15 +6,16 @@ import os
 import sys
 import traceback
 
-from . import bandcamp, boomkat, dubwise, hardwax, juno, phonica
+from . import bandcamp, boomkat, decks, dubwise, hardwax, honestjons, idlehands, juno, meditations, phonica, yoyaku
 from .common import ROOT, days_ago, genre_groups, log, release_key, today
 
 SOURCES = {
-    "hardwax": hardwax, "juno": juno, "phonica": phonica,
-    "boomkat": boomkat, "dubwise": dubwise, "bandcamp": bandcamp,
+    "hardwax": hardwax, "juno": juno, "phonica": phonica, "boomkat": boomkat, "dubwise": dubwise,
+    "idlehands": idlehands, "decks": decks, "honestjons": honestjons, "yoyaku": yoyaku, "meditations": meditations,
+    "bandcamp": bandcamp,
 }
 # when shops disagree on spelling, trust them in this order
-PRIORITY = ["hardwax", "phonica", "boomkat", "dubwise", "bandcamp", "juno"]
+PRIORITY = ["hardwax", "honestjons", "idlehands", "phonica", "boomkat", "dubwise", "yoyaku", "decks", "meditations", "bandcamp", "juno"]
 FEED = os.path.join(ROOT, "docs", "data", "feed.json")
 STATE = os.path.join(ROOT, "data", "state.json")
 
@@ -95,9 +96,33 @@ def group(items):
     return releases
 
 
+def dry_run(cfg, names):
+    """Try some shops and print what they gave, without saving anything."""
+    state = load(STATE, {})
+    for name in names:
+        scfg = (cfg.get("shops") or {}).get(name, {})
+        log(f"--- {scfg.get('name', name)} (dry run)")
+        try:
+            got = SOURCES[name].scrape(scfg, state)
+        except Exception as e:
+            traceback.print_exc()
+            log(f"    FAILED: {e}")
+            continue
+        with_clips = sum(1 for g in got if g.get("tracks"))
+        with_embed = sum(1 for g in got if g.get("embed"))
+        log(f"    {len(got)} listings, {with_clips} with clips, {with_embed} with players")
+        for g in got[:3]:
+            t = g.get("tracks") or []
+            log("    " + json.dumps({k: g.get(k) for k in ("artist", "title", "label", "cat", "price", "fmt", "tags", "cover", "url", "embed")}, ensure_ascii=False)[:600])
+            log(f"      {len(t)} tracks, first: {t[0] if t else None}")
+
+
 def main():
     only = [a for a in sys.argv[1:] if not a.startswith("-")]
     cfg = load(os.path.join(ROOT, "config.json"), {})
+    if "--dry" in sys.argv:
+        dry_run(cfg, only or list(SOURCES))
+        return
     state = load(STATE, {})
     pool = state.setdefault("items", {})          # every listing seen in the last keep_days
     status = {"run": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"), "shops": {}}
