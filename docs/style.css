@@ -86,6 +86,13 @@ main{max-width:760px;margin:0 auto;padding:0 max(4vw,10px)}
 .btn svg{width:16px;height:16px;fill:currentColor}
 .btn.save.on{background:var(--heart);border-color:var(--heart);color:#fff}
 .btn.ghost{background:none}
+.btn.only{padding:7px 9px}
+.hide-opts{display:flex;flex-direction:column;gap:8px;margin:6px 0 10px}
+.hide-opts .btn{justify-content:flex-start;white-space:normal;text-align:left;min-height:44px;font-weight:500}
+.hide-opts .btn b{font-weight:700}
+.sheet-body .hidden-list{list-style:none;padding:0;margin:8px 0}
+.hidden-list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.hidden-list .muted{font-size:12px;margin-right:4px}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .spacer{flex:1}
 .more{height:1px}

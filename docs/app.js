@@ -14,6 +14,7 @@ const ICON = {
   play: '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>',
   heart: '<svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.5 3 5 6.4 5c2.1 0 3.6 1.2 4.6 2.6l1 1.3 1-1.3C14 6.2 15.5 5 17.6 5 21 5 23.1 8.5 21.6 11.8 19.5 16.4 12 21 12 21z"/></svg>',
   x: '<svg viewBox="0 0 24 24"><path d="M6.4 5L12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4L12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z"/></svg>',
+  more: '<svg viewBox="0 0 24 24"><path d="M5 10.2a1.8 1.8 0 110 3.6 1.8 1.8 0 010-3.6zm7 0a1.8 1.8 0 110 3.6 1.8 1.8 0 010-3.6zm7 0a1.8 1.8 0 110 3.6 1.8 1.8 0 010-3.6z"/></svg>',
   out: '<svg viewBox="0 0 24 24"><path d="M14 4h6v6h-2V7.4l-7.3 7.3-1.4-1.4L16.6 6H14zM5 6h6v2H7v9h9v-4h2v6H5z"/></svg>',
   pause: 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z',
   resume: 'M8 5l11 7-11 7z',
@@ -27,6 +28,7 @@ const store = {
 let crate = store.get('crate', {});        // key -> { s: savedAt, shop, r: snapshot, b: boughtAt }
 let skipped = store.get('skipped', {});    // key -> time
 let heard = store.get('heard', {});        // key -> time
+let hidden = store.get('hidden', []);      // [{ t: 'a' artist | 'l' label, n: name, s: time }]
 let prefs = Object.assign({ shops: [], fmt: '', genres: [], fresh: false, unheard: false, english: true }, store.get('prefs', {}));
 const visits = store.get('visits', {});
 const todayStr = new Date().toLocaleDateString('en-CA');
@@ -46,6 +48,26 @@ const dot = s => `<span class="dot" style="background:${(SHOPS[s] || {}).c || '#
 const hasDigital = r => !!r.digital || r.offers.some(o => (o.formats || []).includes('digital'));
 const hasVinyl = r => r.offers.some(o => (o.formats || []).includes('vinyl'));
 const JA = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]/;
+/* hidden artists and labels: matched on a loose spelling so future releases are caught too */
+const nkey = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^the\s+/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const VARIOUS = /^(various( artists)?|va|v\/a|unknown( artist)?|various artists?)$/i;
+const ARTIST_SPLIT = /\s*(?:,|&|\+|\/|\s(?:x|vs\.?|feat\.?|ft\.?|featuring|with|pres\.?|presents?|aka)\s)\s*/i;
+function artistParts(a) {
+  const whole = String(a || '').trim();
+  if (!whole || VARIOUS.test(whole)) return [];
+  const parts = whole.split(ARTIST_SPLIT).map(x => x.trim()).filter(x => nkey(x).length > 1 && !VARIOUS.test(x));
+  return [...new Set([whole, ...parts])];
+}
+let hiddenKeys = new Set();
+function rebuildHidden() { hiddenKeys = new Set(hidden.map(h => h.t + ':' + nkey(h.n))); }
+rebuildHidden();
+function isHidden(r) {
+  if (!hiddenKeys.size) return false;
+  if (artistParts(r.artist).some(p => hiddenKeys.has('a:' + nkey(p)))) return true;
+  if (r.label && hiddenKeys.has('l:' + nkey(r.label))) return true;
+  if (r.bc) { const k = nkey(r.bc.from); if (hiddenKeys.has('a:' + k) || hiddenKeys.has('l:' + k)) return true; }
+  return false;
+}
 const hasJa = r => [r.artist, r.title, r.label, r.blurb].some(t => t && JA.test(t));
 let trCache = store.get('tr', {});
 /* Translate Japanese to English with the free MyMemory service, in pieces it accepts. */
@@ -155,6 +177,7 @@ function drawChips() {
   for (const g in GENRES) c.push(chip('genre:' + g, GENRES[g], prefs.genres.includes(g)));
   c.push('<span class="chip-sep"></span>');
   for (const s of order) c.push(chip('shop:' + s, shopName(s), prefs.shops.includes(s), s));
+  if (hidden.length) c.push('<span class="chip-sep"></span>', `<button class="chip" data-chip="hidden">Hidden (${hidden.length})</button>`);
   $('#chipRow').innerHTML = c.join('');
 }
 function bcReleases() { return all.filter(r => r.bc); }
@@ -180,6 +203,7 @@ function drawBcChips() {
   c.push(chip('bc:vinyl', 'Vinyl', prefs.bc.vinyl));
   c.push(chip('unheard', 'Unheard', prefs.unheard));
   c.push(`<button class="chip" data-chip="bc:follows">Everyone you follow</button>`);
+  if (hidden.length) c.push(`<button class="chip" data-chip="hidden">Hidden (${hidden.length})</button>`);
   if (tags.length) c.push('<span class="chip-sep"></span>');
   tags.forEach(t => c.push(chip('bc:tag:' + t, t, prefs.bc.tag === t)));
   $('#chipRow').innerHTML = c.join('');
@@ -189,7 +213,7 @@ $('#chipRow').addEventListener('change', e => {
   prefs.bc.from = s.value; store.set('prefs', prefs); apply(); window.scrollTo({ top: 0 });
 });
 function passesBc(r) {
-  if (!r.bc || skipped[r.k]) return false;
+  if (!r.bc || skipped[r.k] || isHidden(r)) return false;
   const f = prefs.bc;
   if (f.from && r.bc.from !== f.from) return false;
   if (f.kind === 'label' && !r.bc.isLabel) return false;
@@ -233,6 +257,7 @@ $('#chipRow').addEventListener('click', e => {
     if (!box.hidden) $('#q').focus(); else if (query) { $('#q').value = ''; query = ''; apply(); }
     drawChips(); return;
   }
+  if (kind === 'hidden') { hiddenSheet(); return; }
   if (kind === 'bc') {
     const [, what, ...rest] = b.dataset.chip.split(':');
     const val2 = rest.join(':');
@@ -256,7 +281,7 @@ let qTimer;
 $('#q').addEventListener('input', e => { clearTimeout(qTimer); qTimer = setTimeout(() => { query = e.target.value.trim().toLowerCase(); apply(); window.scrollTo({ top: 0 }); }, 180); });
 
 function passes(r) {
-  if (skipped[r.k]) return false;
+  if (skipped[r.k] || isHidden(r)) return false;
   if (prefs.shops.length && !r.offers.some(o => prefs.shops.includes(o.shop))) return false;
   if (prefs.fmt === 'vinyl' && !hasVinyl(r)) return false;
   if (prefs.fmt === 'digital' && !hasDigital(r)) return false;
@@ -354,6 +379,7 @@ function card(r) {
     <div class="actions">
       <button class="btn save${saved ? ' on' : ''}" data-act="save" aria-pressed="${saved}">${ICON.heart}${saved ? 'In crate' : 'Save'}</button>
       <button class="btn ghost" data-act="skip" aria-label="Not for me">${ICON.x}Skip</button>
+      <button class="btn ghost only" data-act="hide" aria-label="Hide this artist or label" title="Hide this artist or label">${ICON.more}</button>
       <span class="spacer"></span>
       ${hasJa(r) ? `<button class="btn ghost" data-act="translate">Translate</button>` : ''}
       ${hasDigital(r) ? '' : `<button class="btn ghost" data-act="finddig">Find digital</button>`}
@@ -386,7 +412,49 @@ $('#feed').addEventListener('click', e => {
   } else if (act === 'embed') showEmbed(li, r, b.dataset.e);
   else if (act === 'finddig') digitalSheet(r);
   else if (act === 'translate') showTranslation(li, r, b);
+  else if (act === 'hide') hideSheet(r);
 });
+
+function hideSheet(r) {
+  const opts = [];
+  const seen = new Set();
+  const add = (t, n) => { const k = t + ':' + nkey(n); if (!nkey(n) || seen.has(k)) return; seen.add(k); opts.push({ t, n }); };
+  artistParts(r.artist).forEach(n => add('a', n));
+  if (r.label) add('l', r.label);
+  if (r.bc && !r.bc.isLabel && nkey(r.bc.from) !== nkey(r.artist)) add('a', r.bc.from);
+  sheet(`<h2>Never show me…</h2>
+    ${opts.length ? `<div class="hide-opts">${opts.map((o, i) => `<button type="button" class="btn" data-h="${i}">${o.t === 'a' ? 'Anything by' : 'Anything on'} <b>${esc(o.n)}</b>${hiddenKeys.has(o.t + ':' + nkey(o.n)) ? ' <span class="muted">(already hidden)</span>' : ''}</button>`).join('')}</div>
+    <p class="muted">This covers the feed, the Bandcamp tab and search, including anything new that turns up later. Tap Hidden in the filters to bring them back.</p>`
+    : '<p>There’s no artist or label name on this one to hide. Use Skip instead.</p>'}
+    <div class="row"><button class="btn ghost" value="close">Cancel</button></div>`);
+  $('#sheetBody').querySelectorAll('[data-h]').forEach(b => b.onclick = () => { $('#sheet').close(); hideName(opts[+b.dataset.h]); });
+}
+function hideName(o) {
+  const k = o.t + ':' + nkey(o.n);
+  if (!hiddenKeys.has(k)) { hidden.push({ t: o.t, n: o.n, s: Date.now() }); store.set('hidden', hidden); rebuildHidden(); }
+  // take matching cards out where they are, so the page doesn't jump
+  const gone = new Set(list.filter(isHidden).map(x => x.k));
+  list = list.filter(x => !gone.has(x.k));
+  document.querySelectorAll('#feed .rel').forEach(li => { if (gone.has(li.dataset.k)) li.remove(); });
+  rendered = document.querySelectorAll('#feed .rel').length;
+  if (rendered < PAGE && rendered < list.length) renderMore();
+  drawChips();
+  toast(`Hidden ${o.n}${gone.size > 1 ? ` (${gone.size} records)` : ''}`, { label: 'Undo', fn: () => unhide(k) });
+}
+function unhide(key) {
+  hidden = hidden.filter(h => h.t + ':' + nkey(h.n) !== key); store.set('hidden', hidden); rebuildHidden(); drawChips(); apply();
+}
+function hiddenSheet() {
+  const row = h => `<li><span><span class="muted">${h.t === 'a' ? 'Artist' : 'Label'}</span> ${esc(h.n)}</span><button type="button" class="btn ghost" data-unhide="${esc(h.t + ':' + nkey(h.n))}">Show again</button></li>`;
+  const sorted = [...hidden].sort((a, b) => a.n.localeCompare(b.n));
+  sheet(`<h2>Hidden</h2>
+    ${sorted.length ? `<p class="muted">Nothing by these artists or on these labels shows up, now or in future.</p><ul class="hidden-list">${sorted.map(row).join('')}</ul>` : '<p>Nothing hidden.</p>'}
+    <div class="row"><button class="btn" value="close">Close</button></div>`);
+  $('#sheetBody').querySelectorAll('[data-unhide]').forEach(b => b.onclick = () => {
+    unhide(b.dataset.unhide); b.closest('li').remove();
+    if (!hidden.length) $('#sheet').close();
+  });
+}
 
 function showEmbed(li, r, which) {
   const wrap = li.querySelector('.embed-wrap');
@@ -499,7 +567,7 @@ $('#copyList').onclick = async () => {
   catch { sheet(`<h2>Your list</h2><textarea readonly>${esc(t)}</textarea><div class="row"><button class="btn" value="close">Close</button></div>`); }
 };
 $('#backup').onclick = () => {
-  const data = JSON.stringify({ crate, skipped, v: 1 });
+  const data = JSON.stringify({ crate, skipped, hidden, v: 1 });
   sheet(`<h2>Back up or move your crate</h2>
     <p>Your crate lives on this device. To move it to another phone or browser, copy this text there and tap Restore.</p>
     <textarea id="bk">${esc(data)}</textarea>
@@ -509,7 +577,8 @@ $('#backup').onclick = () => {
     try {
       const d = JSON.parse($('#bk').value);
       Object.assign(crate, d.crate || {}); Object.assign(skipped, d.skipped || {});
-      store.set('crate', crate); store.set('skipped', skipped); drawCrate(); apply(); $('#sheet').close(); toast('Restored');
+      (Array.isArray(d.hidden) ? d.hidden : []).forEach(h => { if (h && (h.t === 'a' || h.t === 'l') && h.n && !hiddenKeys.has(h.t + ':' + nkey(h.n))) { hidden.push(h); rebuildHidden(); } });
+      store.set('crate', crate); store.set('skipped', skipped); store.set('hidden', hidden); drawChips(); drawCrate(); apply(); $('#sheet').close(); toast('Restored');
     } catch { toast('That text isn’t a backup'); }
   };
 };
