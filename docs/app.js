@@ -27,7 +27,7 @@ const store = {
 let crate = store.get('crate', {});        // key -> { s: savedAt, shop, r: snapshot, b: boughtAt }
 let skipped = store.get('skipped', {});    // key -> time
 let heard = store.get('heard', {});        // key -> time
-let prefs = Object.assign({ shops: [], fmt: '', genres: [], fresh: false, unheard: false }, store.get('prefs', {}));
+let prefs = Object.assign({ shops: [], fmt: '', genres: [], fresh: false, unheard: false, english: true }, store.get('prefs', {}));
 const visits = store.get('visits', {});
 const todayStr = new Date().toLocaleDateString('en-CA');
 if (visits.current !== todayStr) { visits.previous = visits.current || ''; visits.current = todayStr; store.set('visits', visits); }
@@ -35,6 +35,8 @@ if (visits.current !== todayStr) { visits.previous = visits.current || ''; visit
 let feed = { releases: [], status: {} };
 let all = [], list = [], rendered = 0, query = '';
 let now = null; // { k, ti }
+let mode = 'feed'; // feed | bandcamp
+prefs.bc = Object.assign({ from: '', kind: '', pre: false, vinyl: false, tag: '' }, prefs.bc || {});
 
 /* ---------- helpers ---------- */
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -43,6 +45,37 @@ const shopName = s => (SHOPS[s] || { n: s }).n;
 const dot = s => `<span class="dot" style="background:${(SHOPS[s] || {}).c || '#888'}"></span>`;
 const hasDigital = r => !!r.digital || r.offers.some(o => (o.formats || []).includes('digital'));
 const hasVinyl = r => r.offers.some(o => (o.formats || []).includes('vinyl'));
+const JA = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uff66-\uff9f]/;
+const hasJa = r => [r.artist, r.title, r.label, r.blurb].some(t => t && JA.test(t));
+let trCache = store.get('tr', {});
+/* Translate Japanese to English with the free MyMemory service, in pieces it accepts. */
+async function translateText(text) {
+  text = (text || '').trim();
+  if (!text) return '';
+  if (trCache[text]) return trCache[text];
+  const pieces = [];
+  let cur = '';
+  for (const part of text.split(/(?<=[。！？!?\n])/)) {
+    if ((cur + part).length > 150 && cur) { pieces.push(cur); cur = ''; }
+    cur += part;
+  }
+  if (cur) pieces.push(cur);
+  const out = [];
+  for (const piece of pieces.slice(0, 4)) {
+    const res = await fetch('https://api.mymemory.translated.net/get?langpair=ja|en&q=' + encodeURIComponent(piece.slice(0, 160)));
+    const data = await res.json();
+    const t = (data.responseData && data.responseData.translatedText) || '';
+    if (!res.ok || data.quotaFinished || /MYMEMORY WARNING/i.test(t)) throw new Error('quota');
+    out.push(t);
+  }
+  const joined = out.join(' ') + (pieces.length > 4 ? ' …' : '');
+  trCache[text] = joined;
+  const keys = Object.keys(trCache);
+  if (keys.length > 400) keys.slice(0, keys.length - 400).forEach(k => delete trCache[k]);
+  store.set('tr', trCache);
+  return joined;
+}
+const googleTranslate = text => 'https://translate.google.com/?sl=ja&tl=en&op=translate&text=' + encodeURIComponent((text || '').slice(0, 1500));
 const byKey = new Map();
 function toast(msg, action) {
   const t = $('#toast');
@@ -107,12 +140,14 @@ function snap(r) {
 
 /* ---------- filters ---------- */
 function drawChips() {
+  if (mode === 'bandcamp') return drawBcChips();
   const shopsInFeed = [...new Set(all.flatMap(r => r.offers.map(o => o.shop)))];
   const order = Object.keys(SHOPS).filter(s => shopsInFeed.includes(s) || (feed.shops && feed.shops[s]));
   const c = [];
   c.push(`<button class="chip" data-chip="search" aria-pressed="${!$('.search').hidden}" aria-label="Search"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M10 3a7 7 0 015.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1110 3zm0 2a5 5 0 100 10 5 5 0 000-10z"/></svg></button>`);
   c.push(chip('fresh', 'New since last visit', prefs.fresh));
   c.push(chip('unheard', 'Unheard', prefs.unheard));
+  if (all.some(hasJa)) c.push(chip('english', 'English names', prefs.english));
   c.push('<span class="chip-sep"></span>');
   c.push(chip('fmt:vinyl', 'Vinyl', prefs.fmt === 'vinyl'));
   c.push(chip('fmt:digital', 'Digital', prefs.fmt === 'digital'));
@@ -122,6 +157,71 @@ function drawChips() {
   for (const s of order) c.push(chip('shop:' + s, shopName(s), prefs.shops.includes(s), s));
   $('#chipRow').innerHTML = c.join('');
 }
+function bcReleases() { return all.filter(r => r.bc); }
+function drawBcChips() {
+  const rs = bcReleases();
+  const counts = new Map();
+  rs.forEach(r => counts.set(r.bc.from, (counts.get(r.bc.from) || 0) + 1));
+  const names = [...counts.keys()].sort((a, b) => a.localeCompare(b));
+  const isLabel = new Map(rs.map(r => [r.bc.from, r.bc.isLabel]));
+  const opt = n => `<option value="${esc(n)}"${prefs.bc.from === n ? ' selected' : ''}>${esc(n)} (${counts.get(n)})</option>`;
+  const labels = names.filter(n => isLabel.get(n)), artists = names.filter(n => !isLabel.get(n));
+  const tagCounts = new Map();
+  rs.forEach(r => (r.raw || []).forEach(t => tagCounts.set(t, (tagCounts.get(t) || 0) + 1)));
+  const tags = [...tagCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([t]) => t);
+  const c = [];
+  c.push(`<button class="chip" data-chip="search" aria-pressed="${!$('.search').hidden}" aria-label="Search"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M10 3a7 7 0 015.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1110 3zm0 2a5 5 0 100 10 5 5 0 000-10z"/></svg></button>`);
+  c.push(`<select class="chip sel" data-bcsel aria-label="From"><option value="">From: everyone (${rs.length})</option>` +
+    (labels.length ? `<optgroup label="Labels">${labels.map(opt).join('')}</optgroup>` : '') +
+    (artists.length ? `<optgroup label="Artists">${artists.map(opt).join('')}</optgroup>` : '') + '</select>');
+  c.push(chip('bc:kind:label', 'Labels', prefs.bc.kind === 'label'));
+  c.push(chip('bc:kind:artist', 'Artists', prefs.bc.kind === 'artist'));
+  c.push(chip('bc:pre', 'Pre-orders', prefs.bc.pre));
+  c.push(chip('bc:vinyl', 'Vinyl', prefs.bc.vinyl));
+  c.push(chip('unheard', 'Unheard', prefs.unheard));
+  c.push(`<button class="chip" data-chip="bc:follows">Everyone you follow</button>`);
+  if (tags.length) c.push('<span class="chip-sep"></span>');
+  tags.forEach(t => c.push(chip('bc:tag:' + t, t, prefs.bc.tag === t)));
+  $('#chipRow').innerHTML = c.join('');
+}
+$('#chipRow').addEventListener('change', e => {
+  const s = e.target.closest('[data-bcsel]'); if (!s) return;
+  prefs.bc.from = s.value; store.set('prefs', prefs); apply(); window.scrollTo({ top: 0 });
+});
+function passesBc(r) {
+  if (!r.bc || skipped[r.k]) return false;
+  const f = prefs.bc;
+  if (f.from && r.bc.from !== f.from) return false;
+  if (f.kind === 'label' && !r.bc.isLabel) return false;
+  if (f.kind === 'artist' && r.bc.isLabel) return false;
+  if (f.pre && !r.offers.some(o => o.pre)) return false;
+  if (f.vinyl && !hasVinyl(r)) return false;
+  if (f.tag && !(r.raw || []).includes(f.tag)) return false;
+  if (prefs.unheard && heard[r.k]) return false;
+  if (query) {
+    const hay = `${r.artist} ${r.title} ${r.label} ${r.bc.from} ${(r.raw || []).join(' ')}`.toLowerCase();
+    if (!query.split(/\s+/).every(w => hay.includes(w))) return false;
+  }
+  return true;
+}
+function followsSheet() {
+  const fol = feed.follows || [];
+  const counts = new Map();
+  bcReleases().forEach(r => counts.set(r.bc.from, (counts.get(r.bc.from) || 0) + 1));
+  const row = f => `<li><button type="button" class="linkish" data-from="${esc(f.name)}">${esc(f.name)}</button>${counts.get(f.name) ? ` <span class="muted">${counts.get(f.name)} new</span>` : ''}${safe(f.url) ? ` · <a href="${esc(f.url)}" target="_blank" rel="noopener">Bandcamp ↗</a>` : ''}</li>`;
+  const sorted = [...fol].sort((a, b) => a.name.localeCompare(b.name));
+  const labels = sorted.filter(f => f.label), artists = sorted.filter(f => !f.label);
+  sheet(`<h2>Everyone you follow</h2>
+    ${fol.length ? `<p class="muted">${labels.length} labels and ${artists.length} artists. Tap a name to see only their releases.</p>
+    ${labels.length ? `<h3 class="sheet-sub">Labels</h3><ul class="follows">${labels.map(row).join('')}</ul>` : ''}
+    ${artists.length ? `<h3 class="sheet-sub">Artists</h3><ul class="follows">${artists.map(row).join('')}</ul>` : ''}`
+    : '<p>Your follows list will appear after the next morning run.</p>'}
+    <div class="row"><button class="btn" value="close">Close</button></div>`);
+  $('#sheetBody').querySelectorAll('[data-from]').forEach(b => b.onclick = () => {
+    prefs.bc.from = b.dataset.from; store.set('prefs', prefs); $('#sheet').close(); drawChips(); apply(); window.scrollTo({ top: 0 });
+  });
+}
+
 function chip(id, label, on, shop) {
   return `<button class="chip" data-chip="${esc(id)}" aria-pressed="${on ? 'true' : 'false'}">${shop ? dot(shop) : ''}${esc(label)}</button>`;
 }
@@ -133,8 +233,19 @@ $('#chipRow').addEventListener('click', e => {
     if (!box.hidden) $('#q').focus(); else if (query) { $('#q').value = ''; query = ''; apply(); }
     drawChips(); return;
   }
+  if (kind === 'bc') {
+    const [, what, ...rest] = b.dataset.chip.split(':');
+    const val2 = rest.join(':');
+    if (what === 'follows') { followsSheet(); return; }
+    if (what === 'kind') prefs.bc.kind = prefs.bc.kind === val2 ? '' : val2;
+    if (what === 'pre') prefs.bc.pre = !prefs.bc.pre;
+    if (what === 'vinyl') prefs.bc.vinyl = !prefs.bc.vinyl;
+    if (what === 'tag') prefs.bc.tag = prefs.bc.tag === val2 ? '' : val2;
+    store.set('prefs', prefs); drawChips(); apply(); window.scrollTo({ top: 0 }); return;
+  }
   if (kind === 'fresh') prefs.fresh = !prefs.fresh;
   else if (kind === 'unheard') prefs.unheard = !prefs.unheard;
+  else if (kind === 'english') prefs.english = !prefs.english;
   else if (kind === 'fmt') prefs.fmt = prefs.fmt === val ? '' : val;
   else if (kind === 'genre') prefs.genres = toggle(prefs.genres, val);
   else if (kind === 'shop') prefs.shops = toggle(prefs.shops, val);
@@ -159,7 +270,9 @@ function passes(r) {
   return true;
 }
 function apply() {
-  list = all.filter(passes);
+  if (mode === 'bandcamp') {
+    list = all.filter(passesBc).sort((a, b) => (b.bc.day || b.first).localeCompare(a.bc.day || a.first));
+  } else list = all.filter(passes);
   rendered = 0;
   $('#feed').innerHTML = '';
   renderMore();
@@ -171,7 +284,9 @@ function apply() {
       : '<h2>Nothing collected</h2><p>Every shop came back empty last night. Tap the status line above for details.</p>';
   } else if (!list.length) {
     empty.hidden = false;
-    empty.innerHTML = '<h2>Nothing matches</h2><p>Try fewer filters.</p>';
+    empty.innerHTML = mode === 'bandcamp' && !bcReleases().length
+      ? '<h2>No Bandcamp releases yet</h2><p>They arrive with the morning run once your Bandcamp login is saved on GitHub.</p>'
+      : '<h2>Nothing matches</h2><p>Try fewer filters.</p>';
   } else empty.hidden = true;
 }
 function renderMore() {
@@ -184,6 +299,14 @@ new IntersectionObserver(es => { if (es.some(e => e.isIntersecting) && rendered 
 function drawStatus() {
   const st = feed.status;
   const el = $('#status');
+  if (mode === 'bandcamp') {
+    const bcStatus = (st && st.shops && st.shops.bandcamp) || {};
+    const fol = feed.follows || [];
+    el.innerHTML = bcStatus.ok === false
+      ? `Bandcamp: ${esc(bcStatus.error || 'not connected')}`
+      : `New from the ${fol.length || ''} artists and labels you follow · ${bcReleases().length} releases`;
+    return;
+  }
   if (!st) { el.textContent = 'Waiting for the first nightly run.'; return; }
   const bad = Object.entries(st.shops || {}).filter(([, v]) => !v.ok);
   const browse = (feed.browse || []).filter(b => safe(b.url));
@@ -220,6 +343,7 @@ function card(r) {
   return `<li class="rel${heard[r.k] ? ' heard' : ''}${now && now.k === r.k ? ' playing' : ''}" data-k="${esc(r.k)}">
     <button class="cover-btn${playable ? '' : ' none'}" data-act="play" data-t="0" aria-label="Play ${esc(r.artist)} – ${esc(r.title)}">${safe(r.cover) ? `<img class="cover" loading="lazy" src="${esc(r.cover)}" alt="" onerror="this.remove()">` : ''}</button>
     <h3 class="who">${esc(r.artist || 'Unknown')}<br><span class="t">${esc(r.title)}</span></h3>
+    ${prefs.english && r.en ? `<p class="en">${esc([r.en.artist || (JA.test(r.artist) ? '' : r.artist), r.en.title || (JA.test(r.title) ? '' : r.title)].filter(Boolean).join(' – '))}${r.en.label ? ` · ${esc(r.en.label)}` : ''}</p>` : ''}
     <p class="meta">${meta}${meta && tags ? ' ' : ''}${tags}</p>
     <div class="offers">${offers}${r.digital?.u ? `<a class="offer" href="${esc(safe(r.digital.u))}" target="_blank" rel="noopener">${dot('bandcamp')}Bandcamp <span class="p">digital</span></a>` : ''}</div>
     ${r.note ? `<p class="note">${esc(r.note)}</p>` : ''}
@@ -231,8 +355,10 @@ function card(r) {
       <button class="btn save${saved ? ' on' : ''}" data-act="save" aria-pressed="${saved}">${ICON.heart}${saved ? 'In crate' : 'Save'}</button>
       <button class="btn ghost" data-act="skip" aria-label="Not for me">${ICON.x}Skip</button>
       <span class="spacer"></span>
+      ${hasJa(r) ? `<button class="btn ghost" data-act="translate">Translate</button>` : ''}
       ${hasDigital(r) ? '' : `<button class="btn ghost" data-act="finddig">Find digital</button>`}
     </div>
+    ${hasJa(r) ? '<div class="trbox" hidden></div>' : ''}
   </li>`;
 }
 function trackRow(r, t, i) {
@@ -259,6 +385,7 @@ $('#feed').addEventListener('click', e => {
     li.querySelector('.tracks').innerHTML = r.tracks.map((t, i) => trackRow(r, t, i)).join('');
   } else if (act === 'embed') showEmbed(li, r, b.dataset.e);
   else if (act === 'finddig') digitalSheet(r);
+  else if (act === 'translate') showTranslation(li, r, b);
 });
 
 function showEmbed(li, r, which) {
@@ -387,6 +514,26 @@ $('#backup').onclick = () => {
   };
 };
 
+async function showTranslation(li, r, btn) {
+  const box = li.querySelector('.trbox');
+  if (!box) return;
+  if (!box.hidden) { box.hidden = true; btn.textContent = 'Translate'; return; }
+  box.hidden = false; btn.textContent = 'Hide translation';
+  const all = [r.artist, r.title, r.label, r.blurb].filter(Boolean).join('\n');
+  box.innerHTML = '<p class="muted">Translating…</p>';
+  const line = (label, orig, ready) => orig && JA.test(orig) ? { label, orig, ready } : null;
+  const rows = [line('Artist', r.artist, r.en && r.en.artist), line('Title', r.title, r.en && r.en.title),
+    line('Label', r.label, r.en && r.en.label), line('About', r.blurb, null)].filter(Boolean);
+  const out = [];
+  try {
+    for (const row of rows) out.push(`<p><b>${row.label}:</b> ${esc(row.ready || await translateText(row.orig))}</p>`);
+    box.innerHTML = out.join('') + `<p class="muted">Machine translation · <a href="${esc(googleTranslate(all))}" target="_blank" rel="noopener">Google Translate</a></p>`;
+  } catch (e) {
+    const why = e && e.message === 'quota' ? "The free translation service has hit today's limit." : "Couldn't reach the translation service.";
+    box.innerHTML = out.join('') + `<p class="muted">${why} <a href="${esc(googleTranslate(all))}" target="_blank" rel="noopener">Open in Google Translate</a></p>`;
+  }
+}
+
 function digitalSheet(r) {
   sheet(`<h2>Find a digital copy</h2><p>${esc(r.artist)} – ${esc(r.title)}</p><ul>${searchLinks(r).map(([n, u]) => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a></li>`).join('')}</ul><div class="row"><button class="btn" value="close">Close</button></div>`);
 }
@@ -469,7 +616,9 @@ if ('mediaSession' in navigator) {
 /* ---------- views ---------- */
 function showView(v) {
   document.querySelectorAll('.tab').forEach(t => { const on = t.dataset.view === v; t.classList.toggle('on', on); t.setAttribute('aria-selected', on); });
-  $('#feedView').hidden = v !== 'feed'; $('#crateView').hidden = v !== 'crate'; $('#filters').hidden = v !== 'feed';
+  const listView = v === 'feed' || v === 'bandcamp';
+  $('#feedView').hidden = !listView; $('#crateView').hidden = v !== 'crate'; $('#filters').hidden = !listView;
+  if (listView && mode !== v) { mode = v; drawChips(); drawStatus(); apply(); }
   if (v === 'crate') drawCrate();
   window.scrollTo({ top: 0 });
 }

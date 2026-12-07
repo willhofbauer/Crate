@@ -2,6 +2,7 @@
 you follow are buying. Needs your Bandcamp login cookie (identity) as a GitHub secret.
 
 Also: lookup() finds a digital version on Bandcamp for vinyl seen at the shops."""
+import datetime
 import os
 import re
 import time
@@ -24,7 +25,15 @@ def _art(story):
     return story.get("item_art_url") or ""
 
 
-def parse_feed(data, include_fan_purchases=True):
+def _story_day(text):
+    try:
+        return datetime.datetime.strptime(text, "%d %b %Y %H:%M:%S %Z").date().isoformat()
+    except (TypeError, ValueError):
+        return ""
+
+
+def parse_feed(data, include_fan_purchases=True, follows=None):
+    follows = follows or {}
     stories = (data.get("stories") or {})
     tracks = {t.get("track_id"): t for t in stories.get("track_list") or []}
     fans = data.get("fan_info") or {}
@@ -38,7 +47,7 @@ def parse_feed(data, include_fan_purchases=True):
         sid = f"{ttype}{tid}"
         fan = fans.get(str(s.get("fan_id"))) or fans.get(s.get("fan_id")) or {}
         who = clean(fan.get("name") or fan.get("username"))
-        note = "New from someone you follow" if kind == "nr" else (f"Bought by {who}" if who else "Bought by a fan you follow")
+        note = f"New from {clean(s.get('band_name'))}" if kind == "nr" else (f"Bought by {who}" if who else "Bought by a fan you follow")
         if sid in out:
             if who and kind != "nr" and who not in out[sid].get("note", ""):
                 out[sid]["note"] = out[sid]["note"] + f", {who}" if out[sid].get("note", "").startswith("Bought by") else f"Bought by {who}"
@@ -56,18 +65,30 @@ def parse_feed(data, include_fan_purchases=True):
         elif ttype == "t":
             embed["track"] = tid
         tag_names = [clean(t.get("name")) for t in (s.get("tags") or []) if t.get("name")]
+        band = clean(s.get("band_name"))
+        fol = follows.get(s.get("band_id")) or {}
+        is_label = bool(fol.get("label"))
+        artist, title, label = band, clean(s.get("item_title") or s.get("album_title")), ""
+        if is_label:
+            label = band
+            if " - " in title:
+                artist, title = [clean(x) for x in title.split(" - ", 1)]
+            else:
+                artist = "Various" if title.lower().startswith(("various", "va ")) else band
         price = s.get("price")
         currency = s.get("currency") or ""
         sym = {"GBP": "£", "EUR": "€", "USD": "$"}.get(currency, currency + " " if currency else "")
         out[sid] = item(
             "bandcamp", sid,
-            artist=clean(s.get("band_name")), title=clean(s.get("item_title") or s.get("album_title")),
+            artist=artist, title=title, label=label,
             url=s.get("item_url"), cover=_art(s),
             price=f"{sym}{price:g}" if isinstance(price, (int, float)) and price else "",
             formats=["vinyl", "digital"] if s.get("item_type") == "p" else ["digital"],
             tags=genre_groups(*tag_names), raw_tags=tag_names[:6], tracks=track_list,
             embed=embed if len(embed) > 1 else None, note=note,
             pre=bool(s.get("is_preorder")) or None, story_date=s.get("story_date"),
+            bc={"from": band, "fromId": s.get("band_id"), "isLabel": is_label, "day": _story_day(s.get("story_date")),
+                "fan": kind != "nr"},
         )
     return list(out.values()), stories.get("oldest_story_date")
 
@@ -86,6 +107,9 @@ def scrape(cfg, state):
     fan_id = (r.json() or {}).get("fan_id")
     if not fan_id:
         raise RuntimeError("Bandcamp didn't recognise the login cookie; it may have expired")
+    follows = fetch_follows(identity, fan_id)
+    state["bc_follows"] = follows
+    by_id = {f["id"]: f for f in follows}
     older_than = int(time.time())
     found = {}
     for _ in range(int(cfg.get("pages", 3))):
@@ -93,7 +117,7 @@ def scrape(cfg, state):
         r = session.post("https://bandcamp.com/fan_dash_feed_updates", headers=_headers(identity),
                          data={"fan_id": str(fan_id), "older_than": str(older_than)}, timeout=30)
         r.raise_for_status()
-        items, oldest = parse_feed(r.json(), cfg.get("include_fan_purchases", True))
+        items, oldest = parse_feed(r.json(), cfg.get("include_fan_purchases", True), by_id)
         for it in items:
             if it["id"] in found and it.get("note", "").startswith("Bought by") and found[it["id"]].get("note", "").startswith("Bought by"):
                 continue
@@ -103,6 +127,29 @@ def scrape(cfg, state):
         older_than = int(oldest)
         time.sleep(1.2)
     return list(found.values())
+
+
+def fetch_follows(identity, fan_id):
+    """Everyone you follow on Bandcamp: artists and labels, with their page addresses."""
+    out, token = [], f"{int(time.time())}:0:a::"
+    for _ in range(20):
+        r = session.post(f"{API}/fancollection/1/following_bands", headers=_headers(identity),
+                         json={"fan_id": fan_id, "older_than_token": token, "count": 200}, timeout=30)
+        if not r.ok:
+            log(f"  couldn't read your follows ({r.status_code})")
+            break
+        data = r.json() or {}
+        rows = data.get("followeers") or []
+        for f in rows:
+            sub = (f.get("url_hints") or {}).get("subdomain")
+            out.append({"id": f.get("band_id"), "name": clean(f.get("name")), "label": bool(f.get("is_label")),
+                        "url": f"https://{sub}.bandcamp.com" if sub and re.fullmatch(r"[a-z0-9-]+", sub) else ""})
+        if not data.get("more_available") or not rows or not rows[-1].get("token"):
+            break
+        token = rows[-1]["token"]
+        time.sleep(0.8)
+    log(f"bandcamp: you follow {len(out)} artists and labels")
+    return out
 
 
 # ---------------------------------------------------------------- digital lookup

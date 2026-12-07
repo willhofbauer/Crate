@@ -6,7 +6,7 @@ import os
 import sys
 import traceback
 
-from . import bandcamp, boomkat, decks, dubwise, hardwax, honestjons, idlehands, juno, meditations, phonica, rana, yoyaku
+from . import bandcamp, boomkat, decks, dubwise, hardwax, honestjons, idlehands, juno, meditations, phonica, rana, translate, yoyaku
 from .common import ROOT, days_ago, genre_groups, log, release_key, today
 
 SOURCES = {
@@ -82,6 +82,8 @@ def group(items):
             } for i in its],
         }
         for i in its:
+            if i.get("bc"):
+                rel["bc"] = i["bc"]
             if i.get("embed"):
                 rel.setdefault("embeds", []).append(i["embed"])
             if i.get("note"):
@@ -155,7 +157,8 @@ def main():
             status["shops"][name] = {"ok": False, "error": str(e)[:300]}
 
     keep = int(cfg.get("keep_days", 30))
-    for iid in [i for i, it in pool.items() if days_ago(it.get("first_seen")) > keep]:
+    shop_keep = {k: int(v.get("keep_days", keep)) for k, v in (cfg.get("shops") or {}).items()}
+    for iid in [i for i, it in pool.items() if days_ago(it.get("first_seen")) > shop_keep.get(it["shop"], keep)]:
         del pool[iid]
 
     releases = group(list(pool.values()))
@@ -179,6 +182,12 @@ def main():
         traceback.print_exc()
         status["digital_lookup_error"] = str(e)[:200]
 
+    try:
+        translate.translate_releases(releases, state, cfg.get("translate", {}))
+    except Exception as e:
+        traceback.print_exc()
+        status["translate_error"] = str(e)[:200]
+
     # tidy the caches so the state file doesn't grow forever
     live = {r["k"] for r in releases}
     state["bandcamp_lookup"] = {k: v for k, v in state.get("bandcamp_lookup", {}).items() if k in live or days_ago(v.get("d")) < 60}
@@ -187,6 +196,7 @@ def main():
     releases = releases[: int(cfg.get("max_releases", 3000))]
     status["releases"] = len(releases)
     save(FEED, {"updated": status["run"], "status": status, "shops": {k: v.get("name", k) for k, v in cfg.get("shops", {}).items()},
+                "follows": [{"name": f["name"], "label": f["label"], "url": f["url"]} for f in state.get("bc_follows", [])],
                 "browse": [{"name": v.get("name", k), "url": v["browse"]} for k, v in cfg.get("shops", {}).items()
                            if v.get("browse") and (not v.get("enabled", True) or "turns away" in status["shops"].get(k, {}).get("error", ""))], "releases": releases})
     save(STATE, state)

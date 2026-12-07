@@ -176,13 +176,18 @@
       "name": "Bandcamp",
       "enabled": true,
       "username": "willho",
-      "pages": 8,
-      "include_fan_purchases": false
+      "pages": 25,
+      "include_fan_purchases": false,
+      "keep_days": 120
     }
   },
   "digital_lookup": {
     "enabled": true,
     "max_per_run": 120,
     "retry_after_days": 14
+  },
+  "translate": {
+    "enabled": true,
+    "chars_per_run": 4500
   }
 }
