@@ -28,10 +28,18 @@ a{color:inherit}
 .filters{max-width:760px;margin:0 auto;padding:0 0 8px}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:2px max(4vw,14px) 8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .chips::-webkit-scrollbar{display:none}
+.chips[hidden]{display:none}
 .chip{flex:none;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:500;cursor:pointer;min-height:34px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
 .chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .chip .dot{width:8px;height:8px;border-radius:50%}
 .chip-sep{flex:none;width:1px;background:var(--line);margin:4px 2px}
+.chips.chan{padding-top:0;margin-top:-2px}
+.chan .chip{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.chan .shopc[aria-pressed="true"]{background:var(--card);color:var(--ink);border-color:var(--line)}
+.chan .shopc[aria-pressed="false"]{background:none;color:var(--mute);border-style:dashed}
+.chan .shopc[aria-pressed="false"] .dot{background:transparent!important;box-shadow:inset 0 0 0 1.5px currentColor}
+.chan .shopc[aria-pressed="false"] .n{display:none}
+.chan .n{color:var(--mute);font-size:11.5px;font-variant-numeric:tabular-nums;margin-left:-1px}
 .search{display:block;padding:0 max(4vw,14px)}
 .search[hidden]{display:none}
 .search input{width:100%;font:16px Inter,system-ui,sans-serif;padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}

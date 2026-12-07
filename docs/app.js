@@ -8,6 +8,7 @@ const SHOPS = {
   yoyaku: { n: 'Yoyaku', c: '#d81b7a' }, meditations: { n: 'Meditations', c: '#5f7f3a' }, rana: { n: 'Rana Musica', c: '#2b8fbd' },
   digital: { n: 'Bandcamp (digital)', c: '#2440ff' },
 };
+const CHANNELS = ['hardwax', 'idlehands', 'honestjons', 'decks', 'yoyaku', 'meditations', 'rana', 'dubwise', 'juno', 'phonica', 'boomkat', 'bandcamp'];
 const GENRES = { house: 'House', techno: 'Techno / electro', dub: 'Dub / reggae', leftfield: 'Leftfield / ambient' };
 const PAGE = 30;
 const ICON = {
@@ -38,6 +39,8 @@ let feed = { releases: [], status: {} };
 let all = [], list = [], rendered = 0, query = '';
 let now = null; // { k, ti }
 let mode = 'feed'; // feed | bandcamp
+prefs.off = Array.isArray(prefs.off) ? prefs.off : [];
+if (prefs.shops && prefs.shops.length) { prefs.off = Object.keys(SHOPS).filter(x => !prefs.shops.includes(x)); prefs.shops = []; store.set('prefs', prefs); }
 prefs.bc = Object.assign({ from: '', kind: '', pre: false, vinyl: false, tag: '' }, prefs.bc || {});
 
 /* ---------- helpers ---------- */
@@ -164,7 +167,7 @@ function snap(r) {
 function drawChips() {
   if (mode === 'bandcamp') return drawBcChips();
   const shopsInFeed = [...new Set(all.flatMap(r => r.offers.map(o => o.shop)))];
-  const order = Object.keys(SHOPS).filter(s => shopsInFeed.includes(s) || (feed.shops && feed.shops[s]));
+  const order = CHANNELS.filter(s => shopsInFeed.includes(s));
   const c = [];
   c.push(`<button class="chip" data-chip="search" aria-pressed="${!$('.search').hidden}" aria-label="Search"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M10 3a7 7 0 015.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1110 3zm0 2a5 5 0 100 10 5 5 0 000-10z"/></svg></button>`);
   c.push(chip('fresh', 'New since last visit', prefs.fresh));
@@ -175,13 +178,13 @@ function drawChips() {
   c.push(chip('fmt:digital', 'Digital', prefs.fmt === 'digital'));
   c.push('<span class="chip-sep"></span>');
   for (const g in GENRES) c.push(chip('genre:' + g, GENRES[g], prefs.genres.includes(g)));
-  c.push('<span class="chip-sep"></span>');
-  for (const s of order) c.push(chip('shop:' + s, shopName(s), prefs.shops.includes(s), s));
   if (hidden.length) c.push('<span class="chip-sep"></span>', `<button class="chip" data-chip="hidden">Hidden (${hidden.length})</button>`);
   $('#chipRow').innerHTML = c.join('');
+  drawChannels(order);
 }
 function bcReleases() { return all.filter(r => r.bc); }
 function drawBcChips() {
+  $('#chanRow').hidden = true;
   const rs = bcReleases();
   const counts = new Map();
   rs.forEach(r => counts.set(r.bc.from, (counts.get(r.bc.from) || 0) + 1));
@@ -273,16 +276,53 @@ $('#chipRow').addEventListener('click', e => {
   else if (kind === 'english') prefs.english = !prefs.english;
   else if (kind === 'fmt') prefs.fmt = prefs.fmt === val ? '' : val;
   else if (kind === 'genre') prefs.genres = toggle(prefs.genres, val);
-  else if (kind === 'shop') prefs.shops = toggle(prefs.shops, val);
   store.set('prefs', prefs); drawChips(); apply(); window.scrollTo({ top: 0 });
 });
 const toggle = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v];
+
+/* shop row: everything on by default; tap a shop to drop it, hold one to show only that shop */
+function drawChannels(order) {
+  const row = $('#chanRow');
+  row.hidden = order.length < 2;
+  const counts = {};
+  all.forEach(r => new Set(r.offers.map(o => o.shop)).forEach(s => { counts[s] = (counts[s] || 0) + 1; }));
+  const offIn = prefs.off.filter(s => order.includes(s));
+  row.innerHTML = `<button class="chip" data-chan="all" aria-pressed="${offIn.length ? 'false' : 'true'}">All</button>` +
+    order.map(s => { const on = !prefs.off.includes(s);
+      return `<button class="chip shopc" data-chan="${esc(s)}" aria-pressed="${on}" aria-label="${esc(shopName(s))}, ${on ? 'showing' : 'hidden'}">${dot(s)}${esc(shopName(s))}<span class="n">${counts[s] || 0}</span></button>`; }).join('');
+}
+function setChannels(off) {
+  prefs.off = off; store.set('prefs', prefs); drawChips(); apply(); window.scrollTo({ top: 0 });
+}
+const chanRow = $('#chanRow');
+let holdTimer = 0, held = false;
+chanRow.addEventListener('pointerdown', e => {
+  const b = e.target.closest('[data-chan]'); held = false; clearTimeout(holdTimer);
+  if (!b || b.dataset.chan === 'all') return;
+  holdTimer = setTimeout(() => {
+    held = true; const only = b.dataset.chan;
+    setChannels(CHANNELS.filter(x => x !== only).concat(Object.keys(SHOPS).filter(x => !CHANNELS.includes(x) && x !== only)));
+    if (navigator.vibrate) navigator.vibrate(12);
+    toast(`Only ${shopName(only)}`, { label: 'Show all', fn: () => setChannels([]) });
+  }, 550);
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => chanRow.addEventListener(ev, () => clearTimeout(holdTimer)));
+chanRow.addEventListener('contextmenu', e => { if (e.target.closest('[data-chan]')) e.preventDefault(); });
+chanRow.addEventListener('click', e => {
+  const b = e.target.closest('[data-chan]'); if (!b) return;
+  if (held) { held = false; return; }
+  const s = b.dataset.chan;
+  if (s === 'all') { setChannels([]); return; }
+  const shown = [...chanRow.querySelectorAll('.shopc')].map(x => x.dataset.chan).filter(x => !prefs.off.includes(x));
+  if (shown.length === 1 && shown[0] === s) { toast('Keep at least one shop on, or tap All'); return; }
+  setChannels(toggle(prefs.off, s));
+});
 let qTimer;
 $('#q').addEventListener('input', e => { clearTimeout(qTimer); qTimer = setTimeout(() => { query = e.target.value.trim().toLowerCase(); apply(); window.scrollTo({ top: 0 }); }, 180); });
 
 function passes(r) {
   if (skipped[r.k] || isHidden(r)) return false;
-  if (prefs.shops.length && !r.offers.some(o => prefs.shops.includes(o.shop))) return false;
+  if (prefs.off.length && !r.offers.some(o => !prefs.off.includes(o.shop))) return false;
   if (prefs.fmt === 'vinyl' && !hasVinyl(r)) return false;
   if (prefs.fmt === 'digital' && !hasDigital(r)) return false;
   if (prefs.genres.length && r.tags.length && !r.tags.some(t => prefs.genres.includes(t))) return false;
