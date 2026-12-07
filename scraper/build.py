@@ -6,16 +6,16 @@ import os
 import sys
 import traceback
 
-from . import bandcamp, boomkat, decks, dubwise, hardwax, honestjons, idlehands, juno, meditations, phonica, rana, translate, yoyaku
+from . import bandcamp, boomkat, decks, dnr, dubwise, hardwax, honestjons, idlehands, juno, meditations, phonica, rana, translate, yoyaku
 from .common import ROOT, days_ago, genre_groups, log, release_key, today
 
 SOURCES = {
     "hardwax": hardwax, "juno": juno, "phonica": phonica, "boomkat": boomkat, "dubwise": dubwise,
-    "idlehands": idlehands, "decks": decks, "honestjons": honestjons, "yoyaku": yoyaku, "meditations": meditations, "rana": rana,
+    "idlehands": idlehands, "decks": decks, "honestjons": honestjons, "yoyaku": yoyaku, "meditations": meditations, "rana": rana, "dnr": dnr,
     "bandcamp": bandcamp,
 }
 # when shops disagree on spelling, trust them in this order
-PRIORITY = ["hardwax", "honestjons", "idlehands", "rana", "phonica", "boomkat", "dubwise", "yoyaku", "decks", "meditations", "bandcamp", "juno"]
+PRIORITY = ["hardwax", "honestjons", "idlehands", "rana", "phonica", "boomkat", "dubwise", "dnr", "yoyaku", "decks", "meditations", "bandcamp", "juno"]
 FEED = os.path.join(ROOT, "docs", "data", "feed.json")
 STATE = os.path.join(ROOT, "data", "state.json")
 

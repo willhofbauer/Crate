@@ -1,6 +1,6 @@
 # Crate
 
-One scrolling feed of new records from Hard Wax, Idle Hands, Honest Jon's, Decks.de, Yoyaku, Meditations, Rana Musica, Dubwise Vinyl and your Bandcamp feed. Juno, Phonica, Boomkat and Sounds of the Universe turn away automatic requests, so the app links to them instead.
+One scrolling feed of new records from Hard Wax, Honest Jon's, Decks.de, Yoyaku, Meditations, Rana Musica, Dubwise Vinyl, DNR Vinyl and your Bandcamp feed. Juno, Phonica, Boomkat and Sounds of the Universe turn away automatic requests, so the app links to them instead. Idle Hands is off because its website still shows stock from around 2022.
 
 To try a new shop before adding it, run the *Check shop pages* workflow with its address, then *Try shops* with its name once it has a reader: neither saves anything. Tap a track to hear the shop's clip, save what you like to your crate, and buy from the crate shop by shop.
 

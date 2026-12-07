@@ -210,6 +210,8 @@ GENRE_GROUPS = {
     "dub": ["dub", "reggae", "dancehall", "roots reggae", "steppers", "rocksteady", "ska", "lovers rock", "sound system"],
     "techno": ["techno", "electro", "ebm", "industrial", "acid", "detroit"],
     "house": ["house", "garage", "disco", "minimal", "balearic", "chicago", "boogie"],
+    "bass": ["uk garage", "ukg", "2 step", "2-step", "speed garage", "bassline", "grime", "dubstep", "jungle",
+             "drum and bass", "drum & bass", "dnb", "breakbeat", "breaks", "uk funky", "bass music", "140", "uk bass"],
     "leftfield": ["ambient", "drone", "experimental", "leftfield", "electronica", "idm", "downbeat", "avant",
                   "modern classical", "field recording", "electroacoustic", "new age", "musique concrete", "noise",
                   "broken beat", "jazz", "kosmische", "minimalism"],

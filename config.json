@@ -85,6 +85,11 @@
       "collection": "latest-arrivals",
       "limit": 80
     },
+    "dnr": {
+      "name": "DNR Vinyl",
+      "enabled": true,
+      "pages": 3
+    },
     "juno": {
       "name": "Juno",
       "enabled": false,
