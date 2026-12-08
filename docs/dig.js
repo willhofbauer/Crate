@@ -1069,8 +1069,34 @@ $('#presets').addEventListener('click', e => {
   if (!$('#fY1').value) $('#fY1').focus();
 });
 $('#fGenre').insertAdjacentHTML('beforeend', GENRES.map(g => `<option>${esc(g)}</option>`).join(''));
-$('#styleList').innerHTML = STYLES.map(s => `<option value="${esc(s)}">`).join('');
-$('#countryList').innerHTML = COUNTRIES.map(s => `<option value="${esc(s)}">`).join('');
+/* every Discogs style and country, from dig-data.js (the short lists above are a fallback) */
+const ALL_STYLES = Array.isArray(window.DIG_STYLES) && window.DIG_STYLES.length ? window.DIG_STYLES : STYLES;
+const ALL_COUNTRIES = Array.isArray(window.DIG_COUNTRIES) && window.DIG_COUNTRIES.length ? window.DIG_COUNTRIES : COUNTRIES;
+$('#styleList').innerHTML = ALL_STYLES.map(s => `<option value="${esc(s)}">`).join('');
+$('#countryList').innerHTML = ALL_COUNTRIES.map(s => `<option value="${esc(s)}">`).join('');
+$('#browseStyle').textContent = `Browse all ${fmtN(ALL_STYLES.length)} styles`;
+function browse(kind) {
+  const list = kind === 'style' ? ALL_STYLES : ALL_COUNTRIES, input = kind === 'style' ? $('#fStyle') : $('#fCountry');
+  sheet(`<h2>${kind === 'style' ? 'All Discogs styles' : 'Countries'}</h2>
+    <input id="pickQ" class="field" type="search" placeholder="Search ${fmtN(list.length)} ${kind === 'style' ? 'styles' : 'countries and regions'}" autocomplete="off">
+    <div class="pick" id="pickList"></div>
+    <div class="row"><button class="btn ghost" value="close">Close</button></div>`);
+  const draw = () => {
+    const q = nkey($('#pickQ').value);
+    const hits = q ? list.filter(x => nkey(x).includes(q)) : list;
+    $('#pickList').innerHTML = hits.length ? hits.map(x => `<button type="button" class="chip" data-v="${esc(x)}" aria-pressed="${x === input.value}">${esc(x)}</button>`).join('') : '<p class="muted">Nothing matches that.</p>';
+  };
+  draw();
+  $('#pickQ').addEventListener('input', draw);
+  $('#pickList').addEventListener('click', e => {
+    const b = e.target.closest('[data-v]');
+    if (!b) return;
+    input.value = b.dataset.v;
+    $('#sheet').close();
+    if (kind === 'style' && !$('#fY1').value) $('#fY1').focus();
+  });
+}
+document.querySelectorAll('[data-browse]').forEach(b => { b.onclick = () => browse(b.dataset.browse); });
 $('#nd').addEventListener('submit', e => {
   e.preventDefault();
   if (!token) { toast('Connect Discogs first'); $('#tokIn').focus(); return; }
