@@ -329,7 +329,6 @@ function drawChips() {
   c.push(`<button class="chip" data-chip="search" aria-pressed="${!$('.search').hidden}" aria-label="Search"><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><path d="M10 3a7 7 0 015.6 11.2l4.6 4.6-1.4 1.4-4.6-4.6A7 7 0 1110 3zm0 2a5 5 0 100 10 5 5 0 000-10z"/></svg></button>`);
   c.push(chip('fresh', 'New since last visit', prefs.fresh));
   c.push(chip('unheard', 'Unheard', prefs.unheard));
-  if (all.some(hasJa)) c.push(chip('english', 'English names', prefs.english));
   c.push('<span class="chip-sep"></span>');
   c.push(chip('fmt:vinyl', 'Vinyl', prefs.fmt === 'vinyl'));
   c.push(chip('fmt:digital', 'Digital', prefs.fmt === 'digital'));
@@ -430,7 +429,6 @@ $('#chipRow').addEventListener('click', e => {
   }
   if (kind === 'fresh') prefs.fresh = !prefs.fresh;
   else if (kind === 'unheard') prefs.unheard = !prefs.unheard;
-  else if (kind === 'english') prefs.english = !prefs.english;
   else if (kind === 'fmt') prefs.fmt = prefs.fmt === val ? '' : val;
   else if (kind === 'genre') prefs.genres = toggle(prefs.genres, val);
   store.set('prefs', prefs); drawChips(); apply(); window.scrollTo({ top: 0 });
@@ -565,7 +563,7 @@ function card(r) {
   return `<li class="rel${heard[r.k] ? ' heard' : ''}${now && now.k === r.k ? ' playing' : ''}" data-k="${esc(r.k)}">
     <button class="cover-btn${playable ? '' : ' none'}" data-act="play" data-t="0" aria-label="Play ${esc(r.artist)} – ${esc(r.title)}">${safe(r.cover) ? `<img class="cover" loading="lazy" src="${esc(r.cover)}" alt="" onerror="this.remove()">` : ''}</button>
     <h3 class="who">${esc(r.artist || 'Unknown')}<br><span class="t">${esc(r.title)}</span></h3>
-    ${prefs.english && r.en ? `<p class="en">${esc([r.en.artist || (JA.test(r.artist) ? '' : r.artist), r.en.title || (JA.test(r.title) ? '' : r.title)].filter(Boolean).join(' – '))}${r.en.label ? ` · ${esc(r.en.label)}` : ''}</p>` : ''}
+    ${r.en ? `<p class="en">${esc([r.en.artist || (JA.test(r.artist) ? '' : r.artist), r.en.title || (JA.test(r.title) ? '' : r.title)].filter(Boolean).join(' – '))}${r.en.label ? ` · ${esc(r.en.label)}` : ''}</p>` : ''}
     <p class="meta">${meta}${meta && tags ? ' ' : ''}${tags}</p>
     <div class="offers">${offers}${r.digital?.u ? `<a class="offer" href="${esc(safe(r.digital.u))}" target="_blank" rel="noopener">${dot('bandcamp')}Bandcamp <span class="p">digital</span></a>` : ''}</div>
     ${r.note ? `<p class="note">${esc(r.note)}</p>` : ''}
