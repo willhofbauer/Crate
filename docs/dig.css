@@ -89,7 +89,6 @@ body.digpage{padding-bottom:calc(96px + var(--safe-b))}
 .imeta b{color:var(--ink);font-weight:600}
 .tags{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0 4px}
 .tag.lib{background:color-mix(in srgb,#e0a800 22%,transparent);color:light-dark(#6d5200,#f2cf63)}
-.tag.fav{background:color-mix(in srgb,var(--heart) 16%,transparent);color:var(--heart)}
 .stats{font-size:12.5px;color:var(--mute);margin:6px 0 0;font-variant-numeric:tabular-nums}
 .stats a{color:var(--accent)}
 .cmt{font-size:13.5px;margin:10px 0 0;padding:8px 10px;border-radius:9px;background:var(--chip)}
@@ -136,3 +135,4 @@ details.tl .d{margin-left:auto;color:var(--mute);font-variant-numeric:tabular-nu
 .rrow .btn{min-height:34px;padding:5px 10px;font-size:12.5px}
 .empty-note{color:var(--mute);font-size:13.5px;padding:8px 4px}
 @media (max-width:400px){.tab{padding:7px 8px;font-size:13.5px}.brand{font-size:23px}}
+.pitem .pnote{grid-column:1/-1;margin:4px 0 0;padding:7px 10px;border-radius:9px;background:var(--chip);font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}

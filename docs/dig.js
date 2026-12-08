@@ -224,7 +224,6 @@ function digitalLinks(a, t) {
   return [
     ['Bandcamp', `https://bandcamp.com/search?q=${q}&item_type=a`],
     ['7digital', `https://uk.7digital.com/search?q=${q}`],
-    ['Juno Download', `https://www.junodownload.com/search/?q%5Ball%5D%5B%5D=${q}`],
     ['Beatport', `https://www.beatport.com/search?q=${q}`],
     ['Qobuz', `https://www.qobuz.com/gb-en/search?q=${q}`],
   ];
@@ -248,7 +247,13 @@ function libHits(names, labels) {
   return out;
 }
 let favNames = new Set();
-function rebuildFavs() { favNames = new Set(Object.values(D.fav).filter(e => e.v).map(e => e.v.t + ':' + nkey(e.v.n))); }
+/* favourites starred in the feed (by name, kept by the rest of the app) */
+function feedFavs() {
+  try { const v = JSON.parse(localStorage.getItem('crate.favs') || '[]'); return Array.isArray(v) ? v.filter(h => h && (h.t === 'a' || h.t === 'l') && h.n) : []; } catch { return []; }
+}
+function rebuildFavs() {
+  favNames = new Set([...Object.values(D.fav).filter(e => e.v).map(e => e.v.t + ':' + nkey(e.v.n)), ...feedFavs().map(h => h.t + ':' + nkey(h.n))]);
+}
 const isFav = (t, id) => !!val('fav', t + id);
 
 /* ---------- digs ---------- */
@@ -498,6 +503,7 @@ function record(it, x) {
   const k = run && run.single && run.oneKey ? run.oneKey : keyOf(it.h);
   const old = val('seen', k), r = snap(it);
   if (run && run.single && old && old.r && old.r.g) r.g = old.r.g; // keep where it was first found
+  if (old && old.r && old.r.note) r.note = old.r.note;
   put('seen', k, x === 'd' ? { x } : { x, r });
   recount(); drawCounts();
   return k;
@@ -984,11 +990,13 @@ function drawPiles() {
       ${r.th ? `<img class="cv" src="${esc(safe(r.th))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<div class="cv"></div>'}
       <p class="who">${esc(r.a)} <span class="t">– ${esc(r.t)}</span></p>
       <p class="meta">${esc(meta)}${r.g ? ` · <span title="Found in">${esc(r.g)}</span>` : ''}</p>
+      ${r.note ? `<p class="pnote" data-a="note" title="Edit note">${esc(r.note)}</p>` : ''}
       <div class="acts">
         <button class="btn" type="button" data-a="listen">${r.v ? 'Listen' : 'Open'}</button>
         <button class="btn" type="button" data-a="digital">Find digital</button>
         ${r.u ? `<a class="btn" href="${esc(safe(r.u))}" target="_blank" rel="noopener">Discogs ↗</a>` : ''}
         ${pileTab === 'n' ? `<a class="btn" href="${esc(listenLinks(r.a, r.t)[0][1])}" target="_blank" rel="noopener">YouTube ↗</a>` : ''}
+        <button class="btn ghost" type="button" data-a="note">${r.note ? 'Edit note' : 'Note'}</button>
         ${moves.map(([x, n]) => `<button class="btn ghost" type="button" data-a="mv" data-x="${x}">${n}</button>`).join('')}
       </div>
     </li>`;
@@ -1004,6 +1012,20 @@ $('#pile').addEventListener('click', e => {
   if (!entry) return;
   const r = entry.r || {};
   if (b.dataset.a === 'listen') openOne(k, r);
+  else if (b.dataset.a === 'note') {
+    sheet(`<h2>Note</h2><p class="muted">${esc(r.a)} – ${esc(r.t)}</p>
+      <textarea id="noteIn" class="notein" maxlength="600" placeholder="Which track, where to play it, what to check…">${esc(r.note || '')}</textarea>
+      <div class="row"><button class="btn primary" type="button" id="noteSave">Save note</button>${r.note ? '<button class="btn ghost" type="button" id="noteDel">Delete note</button>' : ''}<button class="btn ghost" value="close">Cancel</button></div>`);
+    const done = v => {
+      const cur = val('seen', k); if (!cur) return;
+      const nr = { ...(cur.r || {}) };
+      if (v) nr.note = v; else delete nr.note;
+      put('seen', k, { ...cur, r: nr }); drawPiles(); $('#sheet').close();
+    };
+    $('#noteSave').onclick = () => done($('#noteIn').value.trim().slice(0, 600));
+    if ($('#noteDel')) $('#noteDel').onclick = () => done('');
+    setTimeout(() => { const t = $('#noteIn'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }, 60);
+  }
   else if (b.dataset.a === 'digital') {
     sheet(`<h2>Find a digital copy</h2><p>${esc(r.a)} – ${esc(r.t)}</p>
       <div class="row">${digitalLinks(r.a, r.t).map(([n, u]) => `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${esc(n)} ↗</a>`).join('')}</div>
@@ -1018,8 +1040,8 @@ $('#pile').addEventListener('click', e => {
 $('#copyPile').onclick = async () => {
   const items = pileItems();
   if (!items.length) { toast('Nothing to copy'); return; }
-  const head = pileTab === 'k' ? 'Records I kept while digging on Discogs. Please look for digital copies (Bandcamp, 7digital, Juno Download, Beatport, Qobuz):' : pileTab === 'l' ? 'Records I saved for later while digging on Discogs:' : 'Records I couldn’t hear while digging on Discogs:';
-  const text = [head, '', ...items.map(({ r }) => `${r.a} – ${r.t} [${[r.l, r.cat, r.y].filter(Boolean).join(', ')}]${r.rid ? ' https://www.discogs.com/release/' + r.rid : r.u ? ' ' + r.u : ''}`)].join('\n');
+  const head = pileTab === 'k' ? 'Records I kept while digging on Discogs. Please look for digital copies (Bandcamp, 7digital, Beatport, Qobuz):' : pileTab === 'l' ? 'Records I saved for later while digging on Discogs:' : 'Records I couldn’t hear while digging on Discogs:';
+  const text = [head, '', ...items.map(({ r }) => `${r.a} – ${r.t} [${[r.l, r.cat, r.y].filter(Boolean).join(', ')}]${r.rid ? ' https://www.discogs.com/release/' + r.rid : r.u ? ' ' + r.u : ''}${r.note ? `\n  note: ${r.note.replace(/\s*\n\s*/g, ' / ')}` : ''}`)].join('\n');
   try { await navigator.clipboard.writeText(text); toast(`Copied ${fmtN(items.length)} records`); }
   catch { sheet(`<h2>Copy this list</h2><textarea readonly>${esc(text)}</textarea><div class="row"><button class="btn ghost" value="close">Close</button></div>`); }
 };
@@ -1039,7 +1061,15 @@ function drawFavs() {
   const L = favs.filter(f => f.t === 'l'), A = favs.filter(f => f.t === 'a');
   $('#favL').innerHTML = L.length ? L.map(favRow).join('') : '<li class="empty-note">Tap ☆ next to a label on any record.</li>';
   $('#favA').innerHTML = A.length ? A.map(favRow).join('') : '<li class="empty-note">Tap ☆ next to an artist on any record.</li>';
+  const here = new Set(favs.map(f => f.t + ':' + nkey(f.n)));
+  const F = feedFavs().filter(h => !here.has(h.t + ':' + nkey(h.n))).sort((a, b) => (a.t === b.t ? a.n.localeCompare(b.n) : a.t === 'l' ? -1 : 1));
+  $('#favFeedBox').hidden = !F.length;
+  $('#favF').innerHTML = F.map(h => `<li class="rrow" data-t="${h.t}" data-n="${esc(h.n)}"><span class="nm">★ ${esc(h.n)}<small>${h.t === 'l' ? 'Label' : 'Artist'}</small></span><button class="btn primary" type="button" data-a="libdig">Dig</button></li>`).join('');
 }
+$('#favF').addEventListener('click', e => {
+  const b = e.target.closest('[data-a="libdig"]'), li = e.target.closest('[data-n]');
+  if (b && li) libDig(li.dataset.t, li.dataset.n);
+});
 function favClick(e) {
   const b = e.target.closest('[data-a]'), li = e.target.closest('[data-id]');
   if (!b || !li) return;
@@ -1281,7 +1311,7 @@ function showView(v) {
   document.querySelectorAll('#sub [data-v]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
   if (v === 'dig') { $('#home').hidden = !!run; $('#run').hidden = !run; if (!run) drawDigs(); }
   if (v === 'kept') drawPiles();
-  if (v === 'favs') drawFavs();
+  if (v === 'favs') { rebuildFavs(); drawFavs(); }
   if (v === 'rekordbox') drawLib();
   drawVerdict();
   if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);

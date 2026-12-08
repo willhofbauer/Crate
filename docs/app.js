@@ -5,10 +5,10 @@ const SHOPS = {
   hardwax: { n: 'Hard Wax', c: 'var(--ink)' }, juno: { n: 'Juno', c: '#ff6a00' }, phonica: { n: 'Phonica', c: '#00a2a2' },
   boomkat: { n: 'Boomkat', c: '#d0215f' }, dubwise: { n: 'Dubwise Vinyl', c: '#2f8f3a' }, bandcamp: { n: 'Bandcamp', c: '#1da0c3' },
   idlehands: { n: 'Idle Hands', c: '#e5502b' }, decks: { n: 'Decks.de', c: '#e0a800' }, honestjons: { n: "Honest Jon's", c: '#7b4fa6' },
-  yoyaku: { n: 'Yoyaku', c: '#d81b7a' }, meditations: { n: 'Meditations', c: '#5f7f3a' }, rana: { n: 'Rana Musica', c: '#2b8fbd' }, dnr: { n: 'DNR Vinyl', c: '#c0392b' },
+  yoyaku: { n: 'Yoyaku', c: '#d81b7a' }, meditations: { n: 'Meditations', c: '#5f7f3a' }, rubadub: { n: 'Rubadub', c: '#e4572e' }, rana: { n: 'Rana Musica', c: '#2b8fbd' }, dnr: { n: 'DNR Vinyl', c: '#c0392b' },
   digital: { n: 'Bandcamp (digital)', c: '#2440ff' },
 };
-const CHANNELS = ['hardwax', 'idlehands', 'honestjons', 'decks', 'yoyaku', 'meditations', 'rana', 'dubwise', 'dnr', 'juno', 'phonica', 'boomkat', 'bandcamp'];
+const CHANNELS = ['hardwax', 'idlehands', 'honestjons', 'decks', 'yoyaku', 'rana', 'dubwise', 'rubadub', 'dnr', 'juno', 'phonica', 'boomkat', 'bandcamp'];
 const GENRES = { house: 'House', techno: 'Techno / electro', dub: 'Dub / reggae', bass: 'UKG / bass', leftfield: 'Leftfield / ambient' };
 const PAGE = 30;
 const ICON = {
@@ -30,6 +30,7 @@ let crate = store.get('crate', {});        // key -> { s: savedAt, shop, r: snap
 let skipped = store.get('skipped', {});    // key -> time
 let heard = store.get('heard', {});        // key -> time
 let hidden = store.get('hidden', []);      // [{ t: 'a' artist | 'l' label, n: name, s: time }]
+let favs = store.get('favs', []);          // favourite artists and labels, same shape as hidden
 let prefs = Object.assign({ shops: [], fmt: '', genres: [], fresh: false, unheard: false, english: true }, store.get('prefs', {}));
 const visits = store.get('visits', {});
 const todayStr = new Date().toLocaleDateString('en-CA');
@@ -47,6 +48,11 @@ prefs.bc = Object.assign({ from: '', kind: '', pre: false, vinyl: false, tag: ''
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safe = u => (typeof u === 'string' && /^https:\/\//.test(u)) ? u : '';
 const shopName = s => (SHOPS[s] || { n: s }).n;
+/* a single track in the crate is filed under its record's key plus ::t and the track's number */
+const TRK = '::t';
+const baseKey = k => { const i = k.indexOf(TRK); return i < 0 ? k : k.slice(0, i); };
+const trackKey = (k, i) => k + TRK + i;
+const PENCIL = '<svg viewBox="0 0 24 24"><path d="M4 17.3V20h2.7L17.4 9.3l-2.7-2.7zM19.7 7a1 1 0 000-1.4l-1.3-1.3a1 1 0 00-1.4 0l-1.2 1.2 2.7 2.7z"/></svg>';
 const dot = s => `<span class="dot" style="background:${(SHOPS[s] || {}).c || '#888'}"></span>`;
 const hasDigital = r => !!r.digital || r.offers.some(o => (o.formats || []).includes('digital'));
 const hasVinyl = r => r.offers.some(o => (o.formats || []).includes('vinyl'));
@@ -62,8 +68,16 @@ function artistParts(a) {
   return [...new Set([whole, ...parts])];
 }
 let hiddenKeys = new Set();
-function rebuildHidden() { hiddenKeys = new Set(hidden.map(h => h.t + ':' + nkey(h.n))); }
+function rebuildHidden() { hiddenKeys = new Set(hidden.map(h => h.t + ':' + nkey(h.n))); favKeys = new Set(favs.map(h => h.t + ':' + nkey(h.n))); }
+let favKeys = new Set();
 rebuildHidden();
+function isFavRec(r) {
+  if (!favKeys.size) return false;
+  if (artistParts(r.artist).some(p => favKeys.has('a:' + nkey(p)))) return true;
+  if (r.label && favKeys.has('l:' + nkey(r.label))) return true;
+  if (r.bc && r.bc.from && favKeys.has((r.bc.isLabel ? 'l:' : 'a:') + nkey(r.bc.from))) return true;
+  return false;
+}
 function isHidden(r) {
   if (!hiddenKeys.size) return false;
   if (artistParts(r.artist).some(p => hiddenKeys.has('a:' + nkey(p)))) return true;
@@ -120,7 +134,6 @@ function searchLinks(r) {
   return [
     ['Bandcamp', `https://bandcamp.com/search?q=${q}&item_type=a`],
     ['7digital', `https://uk.7digital.com/search?q=${q}`],
-    ['Juno Download', `https://www.junodownload.com/search/?q%5Ball%5D%5B%5D=${q}`],
     ['Beatport', `https://www.beatport.com/search?q=${q}`],
     ['Discogs', `https://www.discogs.com/search/?q=${q}&type=release`],
   ];
@@ -139,7 +152,7 @@ async function load() {
   all.forEach((r, i) => { r.i = i; byKey.set(r.k, r); });
   // keep crate snapshots fresh while the record is still in the feed
   let changed = false;
-  for (const k in crate) { const r = byKey.get(k); if (r) { crate[k].r = snap(r); changed = true; } }
+  for (const k in crate) { const r = byKey.get(baseKey(k)); if (r) { crate[k].r = snap(r); changed = true; } }
   if (changed) store.set('crate', crate);
   drawChips(); drawStatus(); apply(); drawCrate(); drawSyncNote();
   if (sync) scheduleSync(600);
@@ -168,15 +181,15 @@ function snap(r) {
    Every change to the crate, skips, hidden names and what you've heard is timed. On open, on
    coming back to the app and a moment after a change, the app swaps everything with the server
    (api/sync), which keeps the newest version of each item. */
-const SYNC_NAMES = ['crate', 'skipped', 'hidden', 'heard'];
+const SYNC_NAMES = ['crate', 'skipped', 'hidden', 'heard', 'favs'];
 const SYNC_ABC = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 let sync = store.get('sync', null);  // { code, at, err, log: { name: { key: changedAt } }, shadow: { name: { key: fingerprint } } }
 const rawSet = store.set.bind(store);
-const syncValue = n => n === 'crate' ? crate : n === 'skipped' ? skipped : n === 'hidden' ? hidden : heard;
-const asMap = (n, v) => n === 'hidden' ? Object.fromEntries((v || []).map(h => [h.t + ':' + nkey(h.n), h])) : (v || {});
+const syncValue = n => n === 'crate' ? crate : n === 'skipped' ? skipped : n === 'hidden' ? hidden : n === 'favs' ? favs : heard;
+const asMap = (n, v) => n === 'hidden' || n === 'favs' ? Object.fromEntries((v || []).map(h => [h.t + ':' + nkey(h.n), h])) : (v || {});
 // a crate entry's record snapshot is refreshed from the feed on every device, so it isn't a change
-const fingerprint = (n, v) => JSON.stringify(n === 'crate' ? [v.s, v.b || 0, v.shop || ''] : v);
-const itemTime = (n, v) => n === 'crate' ? Math.max(v.s || 0, v.b || 0) : n === 'hidden' ? (v.s || 0) : (+v || 0);
+const fingerprint = (n, v) => JSON.stringify(n === 'crate' ? [v.s, v.b || 0, v.shop || '', ...(v.n ? [v.n] : [])] : v);
+const itemTime = (n, v) => n === 'crate' ? Math.max(v.s || 0, v.b || 0, v.nt || 0) : n === 'hidden' || n === 'favs' ? (v.s || 0) : (+v || 0);
 function noteChanges(n, first) {
   if (!sync) return false;
   const cur = asMap(n, syncValue(n)), sh = (sync.shadow[n] ||= {}), lg = (sync.log[n] ||= {}), now = Date.now();
@@ -200,7 +213,7 @@ function syncDoc() {
   return doc;
 }
 function takeDoc(doc, startedAt) {
-  const before = { crate: Object.keys(crate).map(k => k + fingerprint('crate', crate[k])).join(), skipped: Object.keys(skipped).join(), hidden: JSON.stringify(hidden) };
+  const before = { crate: Object.keys(crate).map(k => k + fingerprint('crate', crate[k])).join(), skipped: Object.keys(skipped).join(), hidden: JSON.stringify(hidden), favs: JSON.stringify(favs) };
   for (const n of SYNC_NAMES) {
     const remote = (doc && doc[n]) || {}, cur = asMap(n, syncValue(n)), lg = (sync.log[n] ||= {}), sh = (sync.shadow[n] ||= {}), next = {};
     for (const k of new Set([...Object.keys(remote), ...Object.keys(cur), ...Object.keys(lg)])) {
@@ -212,20 +225,18 @@ function takeDoc(doc, startedAt) {
       lg[k] = r.m;
       if (r.v === null) { delete sh[k]; continue; }
       let v = r.v;
-      if (n === 'crate' && v && v.r) { const live = byKey.get(k); if (live) v = { ...v, r: snap(live) }; }
+      if (n === 'crate' && v && v.r) { const live = byKey.get(baseKey(k)); if (live) v = { ...v, r: snap(live) }; }
       next[k] = v; sh[k] = fingerprint(n, v);
     }
-    if (n === 'crate') crate = next; else if (n === 'skipped') skipped = next; else if (n === 'heard') heard = next; else hidden = Object.values(next);
+    if (n === 'crate') crate = next; else if (n === 'skipped') skipped = next; else if (n === 'heard') heard = next; else if (n === 'favs') favs = Object.values(next); else hidden = Object.values(next);
     rawSet(n, syncValue(n));
   }
   rebuildHidden();
-  const after = { crate: Object.keys(crate).map(k => k + fingerprint('crate', crate[k])).join(), skipped: Object.keys(skipped).join(), hidden: JSON.stringify(hidden) };
-  if (before.skipped !== after.skipped || before.hidden !== after.hidden) { drawChips(); apply(); }
+  const after = { crate: Object.keys(crate).map(k => k + fingerprint('crate', crate[k])).join(), skipped: Object.keys(skipped).join(), hidden: JSON.stringify(hidden), favs: JSON.stringify(favs) };
+  if (before.skipped !== after.skipped || before.hidden !== after.hidden || before.favs !== after.favs) { drawChips(); apply(); }
   if (before.crate !== after.crate) {
     drawCrate(); syncPlayerSave();
-    document.querySelectorAll('#feed .rel').forEach(li => li.querySelectorAll('[data-act="save"]').forEach(b => {
-      const on = !!crate[li.dataset.k]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.innerHTML = ICON.heart + (on ? 'In crate' : 'Save');
-    }));
+    document.querySelectorAll('#feed .rel').forEach(li => paintSavedIn(li));
   }
 }
 let syncBusy = false, syncAgain = false, syncTimer = 0;
@@ -274,7 +285,7 @@ function drawSyncNote() {
 function syncSheet() {
   const backup = `<details class="bk"><summary>Back up or move by hand</summary>
       <p class="muted">Copy this text somewhere safe, or paste it into Diggly Digs on another device and tap Restore.</p>
-      <textarea id="bk">${esc(JSON.stringify({ crate, skipped, hidden, v: 1 }))}</textarea>
+      <textarea id="bk">${esc(JSON.stringify({ crate, skipped, hidden, favs, v: 1 }))}</textarea>
       <div class="row"><button class="btn" type="button" id="bkCopy">Copy</button><button class="btn" type="button" id="bkRestore">Restore from text</button></div>
     </details>`;
   if (sync) {
@@ -315,7 +326,8 @@ function syncSheet() {
       const d = JSON.parse($('#bk').value);
       Object.assign(crate, d.crate || {}); Object.assign(skipped, d.skipped || {});
       (Array.isArray(d.hidden) ? d.hidden : []).forEach(h => { if (h && (h.t === 'a' || h.t === 'l') && h.n && !hiddenKeys.has(h.t + ':' + nkey(h.n))) { hidden.push(h); rebuildHidden(); } });
-      store.set('crate', crate); store.set('skipped', skipped); store.set('hidden', hidden); drawChips(); drawCrate(); apply(); $('#sheet').close(); toast('Restored');
+      (Array.isArray(d.favs) ? d.favs : []).forEach(h => { if (h && (h.t === 'a' || h.t === 'l') && h.n && !favKeys.has(h.t + ':' + nkey(h.n))) { favs.push(h); rebuildHidden(); } });
+      store.set('crate', crate); store.set('skipped', skipped); store.set('hidden', hidden); store.set('favs', favs); drawChips(); drawCrate(); apply(); $('#sheet').close(); toast('Restored');
     } catch { toast('That text isn’t a backup'); }
   };
 }
@@ -334,6 +346,7 @@ function drawChips() {
   c.push(chip('fmt:digital', 'Digital', prefs.fmt === 'digital'));
   c.push('<span class="chip-sep"></span>');
   for (const g in GENRES) c.push(chip('genre:' + g, GENRES[g], prefs.genres.includes(g)));
+  if (favs.length || prefs.favs) c.push('<span class="chip-sep"></span>', chip('favs', `★ Favourites (${favs.length})`, prefs.favs));
   if (hidden.length) c.push('<span class="chip-sep"></span>', `<button class="chip" data-chip="hidden">Hidden (${hidden.length})</button>`);
   $('#chipRow').innerHTML = c.join('');
   drawChannels(order);
@@ -362,6 +375,7 @@ function drawBcChips() {
   c.push(chip('bc:vinyl', 'Vinyl', prefs.bc.vinyl));
   c.push(chip('unheard', 'Unheard', prefs.unheard));
   c.push(`<button class="chip" data-chip="bc:follows">Everyone you follow</button>`);
+  if (favs.length || prefs.favs) c.push(chip('favs', `★ Favourites (${favs.length})`, prefs.favs));
   if (hidden.length) c.push(`<button class="chip" data-chip="hidden">Hidden (${hidden.length})</button>`);
   if (tags.length) c.push('<span class="chip-sep"></span>');
   tags.forEach(t => c.push(chip('bc:tag:' + t, t, prefs.bc.tag === t)));
@@ -373,6 +387,7 @@ $('#chipRow').addEventListener('change', e => {
 });
 function passesBc(r) {
   if (!r.bc || skipped[r.k] || isHidden(r)) return false;
+  if (prefs.favs && !isFavRec(r)) return false;
   const f = prefs.bc;
   if (f.from && r.bc.from !== f.from) return false;
   if (f.kind === 'label' && !r.bc.isLabel) return false;
@@ -427,7 +442,8 @@ $('#chipRow').addEventListener('click', e => {
     if (what === 'tag') prefs.bc.tag = prefs.bc.tag === val2 ? '' : val2;
     store.set('prefs', prefs); drawChips(); apply(); window.scrollTo({ top: 0 }); return;
   }
-  if (kind === 'fresh') prefs.fresh = !prefs.fresh;
+  if (kind === 'favs') prefs.favs = !prefs.favs;
+  else if (kind === 'fresh') prefs.fresh = !prefs.fresh;
   else if (kind === 'unheard') prefs.unheard = !prefs.unheard;
   else if (kind === 'fmt') prefs.fmt = prefs.fmt === val ? '' : val;
   else if (kind === 'genre') prefs.genres = toggle(prefs.genres, val);
@@ -477,6 +493,7 @@ $('#q').addEventListener('input', e => { clearTimeout(qTimer); qTimer = setTimeo
 
 function passes(r) {
   if (skipped[r.k] || isHidden(r)) return false;
+  if (prefs.favs && !isFavRec(r)) return false;
   if (prefs.off.length && !r.offers.some(o => !prefs.off.includes(o.shop))) return false;
   if (prefs.fmt === 'vinyl' && !hasVinyl(r)) return false;
   if (prefs.fmt === 'digital' && !hasDigital(r)) return false;
@@ -548,6 +565,7 @@ function card(r) {
   const shown = tr.slice(0, 3);
   const offers = r.offers.map(o => `<a class="offer${o.soldout ? ' out' : ''}" href="${esc(safe(o.url))}" target="_blank" rel="noopener">${dot(o.shop)}${esc(shopName(o.shop))}${o.price ? ` <span class="p">${esc(o.price)}</span>` : ''}${o.pre ? ' <span class="p">pre</span>' : ''}</a>`).join('');
   const tags = [
+    isFavRec(r) ? '<span class="tag fav">★ Favourite</span>' : '',
     isNew ? '<span class="tag new">New</span>' : '',
     hasDigital(r) ? '<span class="tag dig">Digital</span>' : '',
     ...(r.tags || []).map(t => `<span class="tag">${esc(GENRES[t] || t)}</span>`),
@@ -583,8 +601,8 @@ function card(r) {
   </li>`;
 }
 function trackRow(r, t, i) {
-  const on = now && now.k === r.k && now.ti === i;
-  return `<li><button class="trk${on ? ' on' : ''}" data-act="play" data-t="${i}"><span class="ic">${ICON.play}</span><span class="nm">${esc(t.n || 'Track ' + (i + 1))}</span>${on && !audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}</button></li>`;
+  const on = now && now.k === r.k && now.ti === i, saved = !!crate[trackKey(r.k, i)];
+  return `<li class="trow"><button class="trk${on ? ' on' : ''}" data-act="play" data-t="${i}"><span class="ic">${ICON.play}</span><span class="nm">${esc(t.n || 'Track ' + (i + 1))}</span>${on && !audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}</button><button class="trk-save${saved ? ' on' : ''}" data-act="savetrack" data-t="${i}" aria-pressed="${saved}" aria-label="${saved ? 'Remove this track from your crate' : 'Save just this track to your crate'}" title="Save just this track">${ICON.heart}</button></li>`;
 }
 
 $('#feed').addEventListener('click', e => {
@@ -597,6 +615,7 @@ $('#feed').addEventListener('click', e => {
     if (now && now.k === r.k && now.ti === ti) { audio.paused ? audio.play() : audio.pause(); return; }
     play(r, ti);
   } else if (act === 'save') { toggleSave(r); }
+  else if (act === 'savetrack') { toggleTrack(r, +b.dataset.t); }
   else if (act === 'skip') {
     skipped[r.k] = Date.now(); store.set('skipped', skipped); li.remove();
     list = list.filter(x => x.k !== r.k); rendered = Math.max(0, rendered - 1);
@@ -617,12 +636,34 @@ function hideSheet(r) {
   artistParts(r.artist).forEach(n => add('a', n));
   if (r.label) add('l', r.label);
   if (r.bc && !r.bc.isLabel && nkey(r.bc.from) !== nkey(r.artist)) add('a', r.bc.from);
-  sheet(`<h2>Never show me…</h2>
-    ${opts.length ? `<div class="hide-opts">${opts.map((o, i) => `<button type="button" class="btn" data-h="${i}">${o.t === 'a' ? 'Anything by' : 'Anything on'} <b>${esc(o.n)}</b>${hiddenKeys.has(o.t + ':' + nkey(o.n)) ? ' <span class="muted">(already hidden)</span>' : ''}</button>`).join('')}</div>
-    <p class="muted">This covers the feed, the Bandcamp tab and search, including anything new that turns up later. Tap Hidden in the filters to bring them back.</p>`
-    : '<p>There’s no artist or label name on this one to hide. Use Skip instead.</p>'}
-    <div class="row"><button class="btn ghost" value="close">Cancel</button></div>`);
+  const fav = o => favKeys.has(o.t + ':' + nkey(o.n));
+  sheet(opts.length ? `<h2>Favourite</h2>
+    <div class="hide-opts">${opts.map((o, i) => `<button type="button" class="btn${fav(o) ? ' on' : ''}" data-f="${i}">${fav(o) ? '★ Remove' : '☆ Add'} ${o.t === 'a' ? 'artist' : 'label'} <b>${esc(o.n)}</b>${fav(o) ? ' from favourites' : ' to favourites'}</button>`).join('')}</div>
+    <p class="muted">Their records get a ★, and ★ Favourites in the filters shows only them. They also appear under Favourites in Dig, ready to dig on Discogs.</p>
+    <h2 class="sheet-h2">Never show me…</h2>
+    <div class="hide-opts">${opts.map((o, i) => `<button type="button" class="btn" data-h="${i}">${o.t === 'a' ? 'Anything by' : 'Anything on'} <b>${esc(o.n)}</b>${hiddenKeys.has(o.t + ':' + nkey(o.n)) ? ' <span class="muted">(already hidden)</span>' : ''}</button>`).join('')}</div>
+    <p class="muted">This covers the feed, the Bandcamp tab and search, including anything new that turns up later. Tap Hidden in the filters to bring them back.</p>
+    <div class="row"><button class="btn ghost" value="close">Cancel</button></div>`
+    : `<h2>Artists and labels</h2><p>There’s no artist or label name on this one to favourite or hide. Use Skip instead.</p><div class="row"><button class="btn ghost" value="close">Cancel</button></div>`);
   $('#sheetBody').querySelectorAll('[data-h]').forEach(b => b.onclick = () => { $('#sheet').close(); hideName(opts[+b.dataset.h]); });
+  $('#sheetBody').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { $('#sheet').close(); toggleFavName(opts[+b.dataset.f]); });
+}
+function toggleFavName(o) {
+  const k = o.t + ':' + nkey(o.n), was = favKeys.has(k);
+  if (was) favs = favs.filter(h => h.t + ':' + nkey(h.n) !== k);
+  else favs.push({ t: o.t, n: o.n, s: Date.now() });
+  store.set('favs', favs); rebuildHidden(); paintFavTags(); drawChips();
+  if (prefs.favs && was) apply();
+  toast(was ? `Removed ${o.n} from favourites` : `★ ${o.n} added to favourites`, { label: 'Undo', fn: () => toggleFavName(o) });
+}
+function paintFavTags() {
+  document.querySelectorAll('#feed .rel').forEach(li => {
+    const r = byKey.get(li.dataset.k), meta = li.querySelector('.meta');
+    if (!r || !meta) return;
+    const tag = meta.querySelector('.tag.fav'), on = isFavRec(r);
+    if (on && !tag) meta.insertAdjacentHTML(meta.textContent.trim() ? 'beforeend' : 'afterbegin', ' <span class="tag fav">★ Favourite</span>');
+    else if (!on && tag) tag.remove();
+  });
 }
 function hideName(o) {
   const k = o.t + ':' + nkey(o.n);
@@ -676,32 +717,49 @@ function toggleSave(r) {
   if (crate[r.k]) { delete crate[r.k]; toast('Removed from crate'); }
   else { crate[r.k] = { s: Date.now(), r: snap(r) }; toast('Saved to crate'); }
   store.set('crate', crate);
-  document.querySelectorAll(`.rel[data-k="${CSS.escape(r.k)}"] [data-act="save"]`).forEach(b => {
-    const on = !!crate[r.k]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.innerHTML = ICON.heart + (on ? 'In crate' : 'Save');
-  });
+  paintSaved(r.k);
   syncPlayerSave(); drawCrate();
 }
+function toggleTrack(r, i) {
+  const k = trackKey(r.k, i), t = (r.tracks || [])[i] || {};
+  if (crate[k]) { delete crate[k]; toast('Track removed from crate'); }
+  else { crate[k] = { s: Date.now(), r: snap(r), t: { i, n: t.n || `Track ${i + 1}` } }; toast('Track saved to crate'); }
+  store.set('crate', crate);
+  paintSaved(r.k); drawCrate();
+}
+function paintSavedIn(li) {
+  const k = li.dataset.k;
+  li.querySelectorAll('[data-act="save"]').forEach(b => { const on = !!crate[k]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.innerHTML = ICON.heart + (on ? 'In crate' : 'Save'); });
+  li.querySelectorAll('[data-act="savetrack"]').forEach(b => {
+    const on = !!crate[trackKey(k, +b.dataset.t)];
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+    b.setAttribute('aria-label', on ? 'Remove this track from your crate' : 'Save just this track to your crate');
+  });
+}
+const paintSaved = k => document.querySelectorAll(`.rel[data-k="${CSS.escape(k)}"]`).forEach(paintSavedIn);
 function groupOf(entry) {
   const r = entry.r;
   if (entry.shop) return entry.shop;
+  if (entry.t) return 'digital'; // a single track is bought as a download
   const avail = r.offers.find(o => !o.soldout) || r.offers[0];
   if (avail) return avail.shop;
   return r.digital ? 'digital' : 'other';
 }
 function drawCrate() {
-  const entries = Object.values(crate).sort((a, b) => b.s - a.s);
-  const open = entries.filter(e => !e.b), bought = entries.filter(e => e.b);
+  const entries = Object.entries(crate).sort((a, b) => b[1].s - a[1].s);
+  const open = entries.filter(([, e]) => !e.b), bought = entries.filter(([, e]) => e.b);
+  const trks = open.filter(([, e]) => e.t).length, recs = open.length - trks;
   $('#crateCount').textContent = open.length; $('#crateCount').dataset.n = open.length;
-  $('#crateSummary').textContent = open.length ? `${open.length} record${open.length > 1 ? 's' : ''} to buy` : 'Your crate is empty. Tap Save on anything you like.';
+  $('#crateSummary').textContent = open.length ? [recs ? `${recs} record${recs > 1 ? 's' : ''}` : '', trks ? `${trks} track${trks > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ') + ' to buy' : 'Your crate is empty. Tap Save on anything you like, or the heart by a single track.';
   const groups = new Map();
-  open.forEach(e => { const g = groupOf(e); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); });
+  open.forEach(([k, e]) => { const g = groupOf(e); if (!groups.has(g)) groups.set(g, []); groups.get(g).push([k, e]); });
   const order = [...groups.keys()].sort((a, b) => groups.get(b).length - groups.get(a).length);
   let html = order.map(g => {
     const items = groups.get(g);
-    const total = sumPrices(items.map(e => (e.r.offers.find(o => o.shop === g) || {}).price));
-    return `<section class="shop-group"><h2>${dot(g)}${esc(shopName(g))} <small>${items.length} · ${esc(total)}</small></h2>${items.map(citem).join('')}</section>`;
+    const total = sumPrices(items.filter(([, e]) => !e.t).map(([, e]) => (e.r.offers.find(o => o.shop === g) || {}).price));
+    return `<section class="shop-group"><h2>${dot(g)}${esc(shopName(g))} <small>${items.length} · ${esc(total)}</small></h2>${items.map(([k, e]) => citem(k, e)).join('')}</section>`;
   }).join('');
-  if (bought.length) html += `<details class="bought-list"><summary>Bought (${bought.length})</summary>${bought.map(citem).join('')}<button class="btn ghost" data-cact="clearbought">Clear bought</button></details>`;
+  if (bought.length) html += `<details class="bought-list"><summary>Bought (${bought.length})</summary>${bought.map(([k, e]) => citem(k, e)).join('')}<button class="btn ghost" data-cact="clearbought">Clear bought</button></details>`;
   $('#crate').innerHTML = html;
 }
 function sumPrices(prices) {
@@ -709,20 +767,22 @@ function sumPrices(prices) {
   prices.filter(Boolean).forEach(p => { const m = /^(\D*?)\s?([\d.,]+)/.exec(p); if (m) sums[m[1] || ''] = (sums[m[1] || ''] || 0) + parseFloat(m[2].replace(',', '.')); });
   return Object.entries(sums).map(([c, v]) => `${c}${v.toFixed(2)}`).join(' + ') || 'no prices';
 }
-function citem(e) {
-  const r = e.r, g = groupOf(e);
+function citem(k, e) {
+  const r = e.r, g = groupOf(e), tn = e.t ? e.t.n : '';
   const offers = r.offers.map(o => `<a class="offer${o.shop === g ? ' pick' : ''}${o.soldout ? ' out' : ''}" href="${esc(safe(o.url))}" target="_blank" rel="noopener">${dot(o.shop)}${esc(shopName(o.shop))}${o.price ? ` <span class="p">${esc(o.price)}</span>` : ''}${o.soldout ? ' <span class="p">sold out</span>' : ''}</a>`).join('');
   const choices = [...new Set([...r.offers.map(o => o.shop), ...(r.digital ? ['digital'] : [])])];
   const dig = r.digital?.u ? `<a class="offer" href="${esc(safe(r.digital.u))}" target="_blank" rel="noopener">${dot('bandcamp')}Bandcamp <span class="p">digital</span></a>` : '';
-  return `<article class="citem${e.b ? ' bought' : ''}" data-k="${esc(r.k)}">
+  return `<article class="citem${e.b ? ' bought' : ''}${e.t ? ' one' : ''}" data-k="${esc(k)}">
     <span class="cv">${safe(r.cover) ? `<img class="cover" src="${esc(r.cover)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>
-    <h3 class="who">${esc(r.artist)}<br><span class="t">${esc(r.title)}</span></h3>
-    <p class="meta">${[r.label, r.cat].filter(Boolean).map(esc).join(' · ')}</p>
-    <div class="row"><span class="lbl">Buy</span>${offers}${dig}</div>
-    <div class="row digital"><span class="lbl">Digital</span>${searchLinks(r).map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</div>
+    <h3 class="who">${esc(r.artist)}<br><span class="t">${e.t ? `♪ ${esc(tn)}` : esc(r.title)}</span></h3>
+    <p class="meta">${e.t ? `Track from ${esc(r.title)}${r.label ? ' · ' : ''}` : ''}${[r.label, r.cat].filter(Boolean).map(esc).join(' · ')}</p>
+    ${e.n ? `<p class="cnote" data-cact="note" title="Edit note">${esc(e.n)}</p>` : ''}
+    <div class="row"><span class="lbl">${e.t ? 'Record' : 'Buy'}</span>${offers}${dig}</div>
+    <div class="row digital"><span class="lbl">Digital</span>${searchLinks(e.t ? { artist: r.artist, title: tn } : r).map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</div>
     <div class="row acts">
       ${choices.length > 1 ? `<select class="move" data-cact="move" aria-label="Buy from">${choices.map(c => `<option value="${esc(c)}"${c === g ? ' selected' : ''}>Buy from ${esc(shopName(c))}</option>`).join('')}</select>` : ''}
       <span class="spacer"></span>
+      <button class="btn ghost only" data-cact="note" aria-label="${e.n ? 'Edit note' : 'Add a note'}" title="${e.n ? 'Edit note' : 'Add a note'}">${PENCIL}</button>
       ${r.tracks?.length ? `<button class="btn ghost" data-cact="play" aria-label="Play">${ICON.play}</button>` : ''}
       <button class="btn${e.b ? '' : ' primary'}" data-cact="bought">${e.b ? 'Not bought' : 'Bought'}</button>
       <button class="btn ghost" data-cact="remove" aria-label="Remove">${ICON.x}</button>
@@ -735,11 +795,27 @@ $('#crate').addEventListener('click', e => {
   const k = b.closest('.citem')?.dataset.k; const entry = crate[k]; if (!entry) return;
   const act = b.dataset.cact;
   if (act === 'bought') { entry.b = entry.b ? 0 : Date.now(); }
-  else if (act === 'remove') { delete crate[k]; toast('Removed', { label: 'Undo', fn: () => { crate[k] = entry; store.set('crate', crate); drawCrate(); } }); }
-  else if (act === 'play') { play(byKey.get(k) || entry.r, 0); return; }
+  else if (act === 'remove') { delete crate[k]; toast('Removed', { label: 'Undo', fn: () => { crate[k] = entry; store.set('crate', crate); drawCrate(); paintSaved(baseKey(k)); } }); }
+  else if (act === 'play') { const rec = byKey.get(baseKey(k)) || entry.r, ti = entry.t ? entry.t.i : 0; if (rec.tracks?.[ti]) play(rec, ti); else play(rec, 0); return; }
+  else if (act === 'note') { noteSheet(k); return; }
   store.set('crate', crate); drawCrate();
-  document.querySelectorAll(`.rel[data-k="${CSS.escape(k)}"] [data-act="save"]`).forEach(x => { const on = !!crate[k]; x.classList.toggle('on', on); x.innerHTML = ICON.heart + (on ? 'In crate' : 'Save'); });
+  paintSaved(baseKey(k)); syncPlayerSave();
 });
+function noteSheet(k) {
+  const e = crate[k]; if (!e) return;
+  sheet(`<h2>Note</h2><p class="muted">${esc(e.r.artist)} – ${esc(e.t ? e.t.n : e.r.title)}</p>
+    <textarea id="noteIn" class="notein" maxlength="600" placeholder="Which track, where to play it, what to check…">${esc(e.n || '')}</textarea>
+    <div class="row"><button class="btn primary" type="button" id="noteSave">Save note</button>${e.n ? '<button class="btn ghost" type="button" id="noteDel">Delete note</button>' : ''}<button class="btn ghost" value="close">Cancel</button></div>`);
+  const done = v => {
+    if (!crate[k]) return;
+    if (v) crate[k].n = v; else delete crate[k].n;
+    crate[k].nt = Date.now();
+    store.set('crate', crate); drawCrate(); $('#sheet').close();
+  };
+  $('#noteSave').onclick = () => done($('#noteIn').value.trim().slice(0, 600));
+  if ($('#noteDel')) $('#noteDel').onclick = () => done('');
+  setTimeout(() => { const t = $('#noteIn'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }, 60);
+}
 $('#crate').addEventListener('change', e => {
   const s = e.target.closest('select[data-cact="move"]'); if (!s) return;
   const k = s.closest('.citem').dataset.k; crate[k].shop = s.value; store.set('crate', crate); drawCrate();
@@ -750,9 +826,10 @@ function listText() {
   const groups = {};
   open.forEach(e => { (groups[groupOf(e)] ||= []).push(e); });
   return Object.entries(groups).map(([g, es]) => `${shopName(g).toUpperCase()}\n` + es.map(e => {
-    const r = e.r, o = r.offers.find(x => x.shop === g);
+    const r = e.r, o = e.t ? null : r.offers.find(x => x.shop === g);
     const url = o?.url || r.digital?.u || '';
-    return `- ${r.artist} – ${r.title}${r.cat ? ` [${r.cat}]` : ''}${o?.price ? ` ${o.price}` : ''}${url ? `\n  ${url}` : ''}${r.digital?.u && g !== 'digital' ? `\n  digital: ${r.digital.u}` : ''}`;
+    const what = e.t ? `${e.t.n} (track from ${r.title})` : r.title;
+    return `- ${r.artist} – ${what}${r.cat ? ` [${r.cat}]` : ''}${o?.price ? ` ${o.price}` : ''}${e.n ? `\n  note: ${e.n.replace(/\s*\n\s*/g, ' / ')}` : ''}${url ? `\n  ${url}` : ''}${r.digital?.u && g !== 'digital' ? `\n  digital: ${r.digital.u}` : ''}`;
   }).join('\n')).join('\n\n');
 }
 $('#copyList').onclick = async () => {

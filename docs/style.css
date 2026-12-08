@@ -215,3 +215,18 @@ select.chip.sel{appearance:none;-webkit-appearance:none;padding-right:26px;max-w
 .ptr.ready svg{fill:var(--accent)}
 .ptr.spin svg{animation:ptrspin .7s linear infinite}
 @keyframes ptrspin{to{transform:rotate(360deg)}}
+
+/* single tracks and notes in the crate */
+.tracks li.trow{display:flex;align-items:center}
+.trk-save{flex:none;width:40px;height:38px;border:0;background:none;display:grid;place-items:center;cursor:pointer;color:var(--mute);opacity:.45}
+.trk-save svg{width:16px;height:16px;fill:currentColor}
+.trk-save.on{color:var(--heart);opacity:1}
+.trk-save:hover{opacity:1}
+.citem .cnote{grid-column:1/-1;margin:4px 0 0;padding:7px 10px;border-radius:9px;background:var(--chip);font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}
+.citem .btn.only svg{width:16px;height:16px;fill:currentColor}
+.sheet textarea.notein{font:15px/1.45 Inter,system-ui,sans-serif;min-height:120px}
+
+/* favourite artists and labels */
+.tag.fav{background:color-mix(in srgb,#e0a800 22%,transparent);color:light-dark(#6d5200,#f2cf63)}
+.hide-opts .btn.on{border-color:#e0a800}
+.sheet .sheet-h2{margin-top:18px}

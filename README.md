@@ -2,7 +2,7 @@
 
 (The code still lives in the `Crate` repository and at crate-wh.vercel.app; only the name in the app changed.)
 
-One scrolling feed of new records from Hard Wax, Honest Jon's, Decks.de, Yoyaku, Meditations, Rana Musica, Dubwise Vinyl, DNR Vinyl and your Bandcamp feed. Juno, Phonica, Boomkat and Sounds of the Universe turn away automatic requests, so the app links to them instead. Idle Hands is off because its website still shows stock from around 2022.
+One scrolling feed of new records from Hard Wax, Honest Jon's, Decks.de, Yoyaku, Rana Musica, Dubwise Vinyl, Rubadub, DNR Vinyl and your Bandcamp feed. Meditations is switched off in `config.json`. Juno, Phonica, Boomkat and Sounds of the Universe turn away automatic requests, so the app links to them instead. Idle Hands is off because its website still shows stock from around 2022.
 
 To try a new shop before adding it, run the *Check shop pages* workflow with its address, then *Try shops* with its name once it has a reader: neither saves anything. Tap a track to hear the shop's clip, save what you like to your crate, and buy from the crate shop by shop.
 
@@ -28,7 +28,7 @@ To try a new shop before adding it, run the *Check shop pages* workflow with its
 
 - **Feed**: newest first, mixed across shops. Tap a cover or a track to play the shop's clip. The player at the bottom moves through each record's tracks, then on to the next record. It also works from the lock screen. The skip-record button jumps straight to the next record.
 - **Filters**: *New since last visit*, *Unheard*, *Vinyl* or *Digital*, genres, and shops. Records a shop doesn't file by genre (Hard Wax's weekly list, for example) stay visible whichever genres you pick.
-- **Digital**: a record shows *Digital* when a shop sells it as a download or the morning run found it on Bandcamp. *Find digital* opens searches at Bandcamp, 7digital, Juno Download, Beatport and Discogs.
+- **Digital**: a record shows *Digital* when a shop sells it as a download or the morning run found it on Bandcamp. *Find digital* opens searches at Bandcamp, 7digital, Beatport and Discogs.
 - **Dubwise Vinyl** listings play through the YouTube videos the shop posts; **Bandcamp** listings play in Bandcamp's own player when the short clip has expired.
 - **Crate**: grouped by the shop you'll buy from. Change the shop with *Buy from…* when a record is in more than one place. *Copy list* gives you a text list with links. Paste it to Claude if you want help filling the baskets.
 
@@ -41,7 +41,7 @@ The **Dig** tab goes through everything Discogs has for a style and year (or a l
 - **Decide.** *Keep*, *Bin* or *Later*, with the buttons, a swipe on the record (right keeps, left bins), or keys on a computer: **K** keep, **X** bin, **L** later, **U** undo, **Space** play, **← →** 10 seconds (with Shift, 30), **1–9** jump 10–90% into the track, **↑ ↓** previous or next video, **A**/**F** favourite the artist or label.
 - **Nothing comes back.** Whatever you keep, bin or save for later is skipped in every other dig, list and label too. Represses and other versions of a record count as the same record (switch that off in Settings if you want every pressing).
 - **No video?** Records nobody has attached a working video to go into **No clips** (under *Kept*) with links to YouTube, Bandcamp, Juno and Spotify searches, so nothing is lost. Settings can show them in the dig instead.
-- **Kept** holds Keep, Later and No clips. *Find digital* searches Bandcamp, 7digital, Juno Download, Beatport and Qobuz; *Copy list* gives a text list with Discogs links to paste to Claude.
+- **Kept** holds Keep, Later and No clips. *Find digital* searches Bandcamp, 7digital, Beatport and Qobuz; *Copy list* gives a text list with Discogs links to paste to Claude.
 - **Favourites**: tap ☆ by a label or artist on any record. Digging a favourite goes through its whole catalogue.
 - **Lists**: paste a Discogs list link, or look up someone's lists by username. Discogs doesn't let apps look up which lists a record is on, so tap *In lists* on a record to see them on Discogs, then paste one in.
 - **rekordbox**: in rekordbox, *File → Export Collection in xml format*, then choose that file in Dig. Records by artists and labels you already play are marked and come first, and Dig lists the labels and artists you play most, ready to dig.
