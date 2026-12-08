@@ -323,6 +323,23 @@ function libHits(names, labels) {
 }
 let favNames = new Set();
 /* favourites starred in the feed (by name, kept by the rest of the app) */
+/* Not for me: labels and artists to leave out of every dig. Dig's own are kept with the
+   favourites (as 'xl' and 'xa'); the feed's "Never show me…" names count too. */
+let dislikeIds = new Set(), dislikeNames = new Set();
+function feedHidden() {
+  try { const v = JSON.parse(localStorage.getItem('crate.hidden') || '[]'); return Array.isArray(v) ? v.filter(h => h && (h.t === 'a' || h.t === 'l') && h.n) : []; } catch { return []; }
+}
+function rebuildDislikes() {
+  dislikeIds = new Set(); dislikeNames = new Set();
+  for (const e of Object.values(D.fav)) if (e.v && (e.v.t === 'xl' || e.v.t === 'xa')) { dislikeIds.add(e.v.t + e.v.id); dislikeNames.add(e.v.t[1] + ':' + nkey(e.v.n)); }
+  for (const h of feedHidden()) dislikeNames.add(h.t + ':' + nkey(h.n));
+}
+function disliked(artists, labels, d) {
+  if (!dislikeIds.size && !dislikeNames.size) return false;
+  if (d && (d.lb.some(l => dislikeIds.has('xl' + l.id)) || d.ar.some(a => dislikeIds.has('xa' + a.id)))) return true;
+  if ((labels || []).some(n => dislikeNames.has('l:' + nkey(n)))) return true;
+  return (artists || []).some(n => artistParts(n).some(p => dislikeNames.has('a:' + nkey(p))));
+}
 function feedFavs() {
   try { const v = JSON.parse(localStorage.getItem('crate.favs') || '[]'); return Array.isArray(v) ? v.filter(h => h && (h.t === 'a' || h.t === 'l') && h.n) : []; } catch { return []; }
 }
@@ -482,7 +499,7 @@ function prefetch() {
   let n = 0;
   for (const it of run.queue) {
     if (n >= 3) break;
-    if (!run.single && (isSeen(it.h) || leftOut(it.h.f, it.h.a, (it.h.lb || []).join(', ')))) continue;
+    if (!run.single && (isSeen(it.h) || leftOut(it.h.f, it.h.a, (it.h.lb || []).join(', ')) || disliked([it.h.a], it.h.lb))) continue;
     if (!it.det) { it.ctl = { lane: 'bg', tag: 'd' + (++tagN) }; it.det = details(it.h, it.ctl); it.det.catch(() => {}); }
     n++;
   }
@@ -554,6 +571,7 @@ async function advance() {
       const it = r.queue[0];
       if (!r.single && isSeen(it.h)) { pass(); continue; }
       if (!r.single && !it.stay) {
+        if (disliked([it.h.a], it.h.lb)) { recordLeft(it, 'disliked'); r.left++; pass(); continue; }
         const v0 = versionCheck(it.h, null);
         if (v0 && v0.gone) { r.vers++; pass(); continue; }
         const why = leftOut(it.h.f, it.h.a, (it.h.lb || []).join(', '));
@@ -577,6 +595,7 @@ async function advance() {
         const v1 = versionCheck(it.h, det);
         if (v1 && v1.gone) { r.vers++; pass(); continue; }
         det.fresh = v1 && v1.fresh ? v1.fresh : null;
+        if (disliked(det.ar.map(a => a.n), det.lb.map(l => l.n), det)) { recordLeft(it, 'disliked'); r.left++; pass(); continue; }
         const why = leftOut(det.f, det.ar.length ? artistLine(det.ar) : it.h.a, det.lb.map(l => l.n).join(', '));
         if (why) { recordLeft(it, why); r.left++; pass(); continue; }
       }
@@ -734,6 +753,7 @@ function infoHtml(it) {
   const firstLabel = d.lb.find(l => !GENERIC_LABEL.test(l.n));
   const firstArtist = artists.find(a => a.id && !VARIOUS.test(a.n));
   const more = [
+    `<button class="btn ghost" type="button" data-menu="1" aria-label="Favourite or never show this label or artist">⋯ Favourite or hide</button>`,
     firstLabel ? `<button class="btn ghost" type="button" data-dig="label" data-id="${firstLabel.id}" data-n="${esc(firstLabel.n)}">Dig all of ${esc(firstLabel.n)}</button>` : '',
     firstArtist ? `<button class="btn ghost" type="button" data-dig="artist" data-id="${firstArtist.id}" data-n="${esc(firstArtist.n)}">Dig all of ${esc(firstArtist.n)}</button>` : '',
     run && run.dig.src && run.dig.src.kind === 'list' && run.dig.src.user ? `<button class="btn ghost" type="button" data-user="${esc(run.dig.src.user)}">More lists by ${esc(run.dig.src.user)}</button>` : '',
@@ -761,6 +781,7 @@ $('#info').addEventListener('click', e => {
   if (f) { toggleFav(f.dataset.fav, +f.dataset.id, f.dataset.n); return; }
   const g = e.target.closest('[data-dig]');
   if (g) { digFrom({ kind: g.dataset.dig, id: +g.dataset.id, n: g.dataset.n }); return; }
+  if (e.target.closest('[data-menu]')) { recordMenu(); return; }
   const u = e.target.closest('[data-user]');
   if (u) { showView('lists'); $('#luIn').value = u.dataset.user; userLists(u.dataset.user); }
 });
@@ -771,6 +792,37 @@ function toggleFav(t, id, n) {
   rebuildFavs();
   document.querySelectorAll(`#info [data-fav="${t}"][data-id="${id}"]`).forEach(b => b.classList.toggle('on', isFav(t, id)));
   if (view === 'favs') drawFavs();
+}
+function recordMenu() {
+  const it = run && run.front;
+  if (!it) return;
+  const d = it.d;
+  const opts = [
+    ...d.lb.filter(l => l.id && !GENERIC_LABEL.test(l.n)).map(l => ({ t: 'l', id: l.id, n: l.n })),
+    ...d.ar.filter(a => a.id && !VARIOUS.test(a.n)).map(a => ({ t: 'a', id: a.id, n: a.n })),
+  ];
+  if (!opts.length) { toast('No label or artist on this one'); return; }
+  const what = o => (o.t === 'l' ? 'label' : 'artist');
+  sheet(`<h2>Favourite</h2>
+    <div class="hide-opts">${opts.map((o, i) => `<button type="button" class="btn" data-f="${i}">${isFav(o.t, o.id) ? `★ Remove ${what(o)} <b>${esc(o.n)}</b> from favourites` : `☆ Add ${what(o)} <b>${esc(o.n)}</b> to favourites`}</button>`).join('')}</div>
+    <h2 class="sheet-h2">Never show me…</h2>
+    <div class="hide-opts">${opts.map((o, i) => `<button type="button" class="btn" data-x="${i}">${o.t === 'l' ? 'Anything on' : 'Anything by'} <b>${esc(o.n)}</b></button>`).join('')}</div>
+    <p class="muted">Leaves them out of every dig, list and label from now on. They're listed under Favourites → Not for me, where you can bring them back.</p>
+    <div class="row"><button class="btn ghost" value="close">Cancel</button></div>`);
+  $('#sheetBody').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { const o = opts[+b.dataset.f]; $('#sheet').close(); toggleFav(o.t, o.id, o.n); });
+  $('#sheetBody').querySelectorAll('[data-x]').forEach(b => b.onclick = () => { $('#sheet').close(); dislike(opts[+b.dataset.x], it); });
+}
+function dislike(o, it) {
+  const k = 'x' + o.t + o.id;
+  put('fav', k, { t: 'x' + o.t, id: o.id, n: o.n }); rebuildDislikes();
+  if (view === 'favs') drawFavs();
+  const r = run, onFront = r && it && r.front === it;
+  if (onFront) { recordLeft(it, 'disliked'); r.left++; pass(); advance(); }
+  toast(`Never showing ${o.t === 'l' ? 'anything on' : 'anything by'} ${o.n}`, { label: 'Undo', fn: () => {
+    put('fav', k, null); rebuildDislikes();
+    if (view === 'favs') drawFavs();
+    if (onFront && run === r) { it.stay = true; r.queue.unshift(it); if (r.left) r.left--; advance(); }
+  } });
 }
 function favFirst(t) {
   const b = $(`#info [data-fav="${t}"]`);
@@ -1199,8 +1251,19 @@ function drawFavs() {
   const here = new Set(favs.map(f => f.t + ':' + nkey(f.n)));
   const F = feedFavs().filter(h => !here.has(h.t + ':' + nkey(h.n))).sort((a, b) => (a.t === b.t ? a.n.localeCompare(b.n) : a.t === 'l' ? -1 : 1));
   $('#favFeedBox').hidden = !F.length;
+  const X = Object.values(D.fav).filter(e => e.v && (e.v.t === 'xl' || e.v.t === 'xa')).sort((a, b) => b.m - a.m).map(e => e.v);
+  const fh = feedHidden().length;
+  $('#favX').innerHTML = (X.length ? X.map(x => `<li class="rrow" data-k="${esc(x.t + x.id)}"><span class="nm">${esc(x.n)}<small>${x.t === 'xl' ? 'Label' : 'Artist'}</small></span><button class="btn ghost" type="button" data-a="undislike">Show again</button></li>`).join('') : '<li class="empty-note">Nothing yet. Use ⋯ on a record to never see a label or artist again.</li>')
+    + (fh ? `<li class="empty-note">Plus ${fmtN(fh)} hidden from the feed with “Never show me…”, which Dig leaves out too. Bring those back from Hidden in the feed’s filters.</li>` : '');
   $('#favF').innerHTML = F.map(h => `<li class="rrow" data-t="${h.t}" data-n="${esc(h.n)}"><span class="nm">★ ${esc(h.n)}<small>${h.t === 'l' ? 'Label' : 'Artist'}</small></span><button class="btn primary" type="button" data-a="libdig">Dig</button></li>`).join('');
 }
+$('#favX').addEventListener('click', e => {
+  const b = e.target.closest('[data-a="undislike"]'), li = e.target.closest('[data-k]');
+  if (!b || !li) return;
+  const x = val('fav', li.dataset.k);
+  put('fav', li.dataset.k, null); rebuildDislikes(); drawFavs();
+  if (x) toast(`${x.n} is back in your digs`);
+});
 $('#favF').addEventListener('click', e => {
   const b = e.target.closest('[data-a="libdig"]'), li = e.target.closest('[data-n]');
   if (b && li) libDig(li.dataset.t, li.dataset.n);
@@ -1375,7 +1438,7 @@ async function runSync() {
     touched.forEach(n => save(n));
     if (touched.size) {
       if (touched.has('meta')) libLoad();
-      if (touched.has('fav')) rebuildFavs();
+      if (touched.has('fav')) { rebuildFavs(); rebuildDislikes(); }
       if (touched.has('seen')) rebuildSigs();
       recount(); drawCounts(); drawDigs();
       if (view === 'kept') drawPiles(); else if (view === 'favs') drawFavs(); else if (view === 'rekordbox') drawLib();
@@ -1447,7 +1510,7 @@ function showView(v) {
   document.querySelectorAll('#sub [data-v]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
   if (v === 'dig') { $('#home').hidden = !!run; $('#run').hidden = !run; if (!run) drawDigs(); }
   if (v === 'kept') drawPiles();
-  if (v === 'favs') { rebuildFavs(); drawFavs(); }
+  if (v === 'favs') { rebuildFavs(); rebuildDislikes(); drawFavs(); }
   if (v === 'rekordbox') drawLib();
   drawVerdict();
   if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);
@@ -1459,7 +1522,7 @@ window.addEventListener('hashchange', () => showView(location.hash.slice(1)));
 async function init() {
   const got = await Promise.all(NAMES.map(n => idb.get(n)));
   NAMES.forEach((n, i) => { if (got[i] && typeof got[i] === 'object') D[n] = got[i]; });
-  libLoad(); rebuildFavs(); rebuildSigs(); recount(); drawCounts();
+  libLoad(); rebuildFavs(); rebuildDislikes(); rebuildSigs(); recount(); drawCounts();
   $('#connect').hidden = !!token;
   showView(location.hash.slice(1) || 'dig');
   let open = null;
