@@ -1097,6 +1097,39 @@ function browse(kind) {
   });
 }
 document.querySelectorAll('[data-browse]').forEach(b => { b.onclick = () => browse(b.dataset.browse); });
+
+/* Shuffle: a random style and year, sometimes a country or a format, checked with Discogs so it
+   never lands on an empty dig (small ones are welcome). It fills the form; Start digging takes it. */
+const NOT_MUSIC = /^(audiobook|comedy|dialogue|education|interview|monolog|poetry|political|public broadcast|radioplay|religious|speech|spoken word|technical|therapy|story|fairy tale|nursery rhymes|health-fitness|erotic)$/i;
+const SHUFFLE_COUNTRIES = ['UK', 'US', 'Germany', 'Netherlands', 'Italy', 'Belgium', 'France', 'Spain', 'Japan', 'Canada', 'Sweden', 'Australia', 'Jamaica', 'Brazil', 'South Africa', 'Nigeria', 'Ghana', 'Greece', 'Poland', 'Portugal', 'Finland', 'Denmark', 'Norway', 'Switzerland', 'Austria', 'Ireland', 'Russia', 'Yugoslavia', 'USSR', 'Lithuania', 'Hungary', 'Czechoslovakia', 'Mexico', 'Argentina', 'Colombia', 'Cuba', 'Turkey', 'India', 'Indonesia', 'Thailand', 'Israel', 'Egypt', 'New Zealand'];
+const pickOne = a => a[Math.floor(Math.random() * a.length)];
+let shuffling = false;
+$('#shuffleBtn').onclick = async () => {
+  if (!token) { toast('Connect Discogs first'); $('#tokIn').focus(); return; }
+  if (shuffling) return;
+  shuffling = true;
+  const btn = $('#shuffleBtn'), note = $('#shuffleNote');
+  btn.disabled = true; note.hidden = false; note.textContent = 'Shuffling…';
+  const pool = ALL_STYLES.filter(s => !NOT_MUSIC.test(s));
+  const thisYear = new Date().getFullYear();
+  try {
+    for (let i = 0; i < 8; i++) {
+      const q = { style: pickOne(pool), year: 1960 + Math.floor(Math.random() * (thisYear - 1960)), country: '', format: '' };
+      if (i < 5 && Math.random() < 0.35) q.country = pickOne(SHUFFLE_COUNTRIES);
+      if (Math.random() < 0.2) q.format = 'Vinyl';
+      note.textContent = `Trying ${[q.style, q.year, q.country, q.format].filter(Boolean).join(' · ')}…`;
+      const n = await count({ style: q.style, year: q.year, country: q.country, format: q.format });
+      if (n >= 1) {
+        $('#fStyle').value = q.style; $('#fGenre').value = ''; $('#fY1').value = q.year; $('#fY2').value = q.year;
+        $('#fCountry').value = q.country; $('#fFormat').value = q.format; $('#fLabel').value = ''; $('#fArtist').value = '';
+        note.textContent = `${q.style}, ${q.year}${q.country ? ', ' + q.country : ''}${q.format ? ', vinyl only' : ''}: ${fmtN(n)} release${n === 1 ? '' : 's'} on Discogs. Start digging, or shuffle again.`;
+        return;
+      }
+    }
+    note.textContent = 'Discogs had nothing for any of those. Shuffle again.';
+  } catch (e) { note.textContent = e.message || 'Discogs didn’t answer. Try again.'; }
+  finally { shuffling = false; btn.disabled = false; }
+};
 $('#nd').addEventListener('submit', e => {
   e.preventDefault();
   if (!token) { toast('Connect Discogs first'); $('#tokIn').focus(); return; }
