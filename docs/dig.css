@@ -138,3 +138,4 @@ details.tl .d{margin-left:auto;color:var(--mute);font-variant-numeric:tabular-nu
 .pitem .pnote{grid-column:1/-1;margin:4px 0 0;padding:7px 10px;border-radius:9px;background:var(--chip);font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}
 .skipbar{padding:10px 0 2px;align-items:center}
 .skip-lbl{flex:none;font-size:12.5px;font-weight:600;color:var(--mute);white-space:nowrap;align-self:center;margin-right:2px}
+.tag.fresh{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);white-space:normal}
