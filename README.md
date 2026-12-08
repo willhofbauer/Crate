@@ -30,6 +30,23 @@ To try a new shop before adding it, run the *Check shop pages* workflow with its
 - **Dubwise Vinyl** listings play through the YouTube videos the shop posts; **Bandcamp** listings play in Bandcamp's own player when the short clip has expired.
 - **Crate**: grouped by the shop you'll buy from. Change the shop with *Buy from…* when a record is in more than one place. *Copy list* gives you a text list with links. Paste it to Claude if you want help filling the baskets.
 
+## Dig: every Discogs release, one at a time
+
+The **Dig** tab goes through everything Discogs has for a style and year (or a label, an artist or someone's list), one record at a time, playing the videos people attached on Discogs.
+
+- **Connect once per device.** On discogs.com, go to *Settings → Developers → Generate new token*, and paste the token into Dig. It stays on that device and only lets Dig read Discogs.
+- **Start a dig.** Pick a style (Discogs' own names, like *UK Garage* or *Drum n Bass*), a genre, years, and optionally a label, artist, country or format. A range of years makes one dig per year unless you untick that. Discogs only lets apps page through 10,000 results per search, so a bigger dig is split by format and then by country automatically. The count shows "≈" when a few records might still slip through.
+- **Decide.** *Keep*, *Bin* or *Later*, with the buttons, a swipe on the record (right keeps, left bins), or keys on a computer: **K** keep, **X** bin, **L** later, **U** undo, **Space** play, **← →** 10 seconds (with Shift, 30), **1–9** jump 10–90% into the track, **↑ ↓** previous or next video, **A**/**F** favourite the artist or label.
+- **Nothing comes back.** Whatever you keep, bin or save for later is skipped in every other dig, list and label too. Represses and other versions of a record count as the same record (switch that off in Settings if you want every pressing).
+- **No video?** Records nobody has attached a working video to go into **No clips** (under *Kept*) with links to YouTube, Bandcamp, Juno and Spotify searches, so nothing is lost. Settings can show them in the dig instead.
+- **Kept** holds Keep, Later and No clips. *Find digital* searches Bandcamp, 7digital, Juno Download, Beatport and Qobuz; *Copy list* gives a text list with Discogs links to paste to Claude.
+- **Favourites**: tap ☆ by a label or artist on any record. Digging a favourite goes through its whole catalogue.
+- **Lists**: paste a Discogs list link, or look up someone's lists by username. Discogs doesn't let apps look up which lists a record is on, so tap *In lists* on a record to see them on Discogs, then paste one in.
+- **rekordbox**: in rekordbox, *File → Export Collection in xml format*, then choose that file in Dig. Records by artists and labels you already play are marked and come first, and Dig lists the labels and artists you play most, ready to dig.
+- **Sync**: if Sync is on in the Crate tab, your digs, piles, favourites and rekordbox names follow you to your other devices with the same code.
+- **Speed**: Discogs allows 60 lookups a minute and each record takes one or two, so Dig paces itself at about a record a second when you're binning quickly. When it's going fast it fetches the next few records ahead.
+- **YouTube** plays inside Dig as an embedded player. YouTube may show ads on some videos. On an iPhone you may need to tap the first video once before the rest play by themselves.
+
 ## Changing what it collects
 
 Everything lives in `config.json`: which shops are on, which genre sections to read at Juno, Phonica and Hard Wax, and how long records stay in the feed (`keep_days`). Ask Claude to add a shop or a genre. Each shop has its own small reader in the `scraper/` folder.

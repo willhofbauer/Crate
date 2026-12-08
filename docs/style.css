@@ -206,3 +206,5 @@ select.chip.sel{appearance:none;-webkit-appearance:none;padding-right:26px;max-w
 .linkish{border:0;background:none;padding:0;font:600 14px Inter,sans-serif;color:var(--ink);cursor:pointer;text-align:left}
 .sheet{overflow-y:auto}
 .tab{padding:7px 11px}
+
+@media (max-width:400px){.tab{padding:7px 8px;font-size:13.5px}.brand{font-size:23px}}

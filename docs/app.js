@@ -922,14 +922,16 @@ if ('mediaSession' in navigator) {
 
 /* ---------- views ---------- */
 function showView(v) {
-  document.querySelectorAll('.tab').forEach(t => { const on = t.dataset.view === v; t.classList.toggle('on', on); t.setAttribute('aria-selected', on); });
+  document.querySelectorAll('.tab[data-view]').forEach(t => { const on = t.dataset.view === v; t.classList.toggle('on', on); t.setAttribute('aria-selected', on); });
   const listView = v === 'feed' || v === 'bandcamp';
   $('#feedView').hidden = !listView; $('#crateView').hidden = v !== 'crate'; $('#filters').hidden = !listView;
   if (listView && mode !== v) { mode = v; drawChips(); drawStatus(); apply(); }
   if (v === 'crate') drawCrate();
   window.scrollTo({ top: 0 });
 }
-document.querySelectorAll('.tab').forEach(t => t.onclick = () => showView(t.dataset.view));
+document.querySelectorAll('.tab[data-view]').forEach(t => t.onclick = () => showView(t.dataset.view));
+// arriving from Dig's tabs (./#crate and so on)
+{ const h = location.hash.slice(1); if (h === 'crate' || h === 'bandcamp') showView(h); }
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') e.target.close(); });
 
 load();
