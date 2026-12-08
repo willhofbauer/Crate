@@ -205,10 +205,36 @@ function hitFromSearch(r) {
   };
 }
 const keyOf = h => (prefs.master && h.mid) ? 'm' + h.mid : (h.rid ? 'r' + h.rid : 'm' + h.mid);
+/* 'o' entries are the hidden pile of records a Leave out switch passed over: kept for later,
+   but not a decision, so they come back if the switch is turned off. */
+const decided = k => { const v = val('seen', k); return !!(v && v.x !== 'o'); };
 function isSeen(h) {
-  if (h.rid && val('seen', 'r' + h.rid)) return true;
-  if (h.mid && (prefs.master || !h.rid) && val('seen', 'm' + h.mid)) return true;
+  if (h.rid && decided('r' + h.rid)) return true;
+  if (h.mid && (prefs.master || !h.rid) && decided('m' + h.mid)) return true;
   return false;
+}
+/* Other versions of a record you've decided on (a pressing from another country, a repress
+   Discogs hasn't grouped under one master): same artist and title, and no track you haven't
+   already had the chance to hear. A version with tracks the first one didn't have still comes
+   up, marked with what's new. Records that went to No clips don't count, since another
+   version may have a video. */
+const trKey = t => nkey(String(t || '').replace(/\((?:original|orig\.?)(?:\s+(?:mix|version))?\)/ig, ''));
+const recSig = (a, t) => { const A = nkey(VARIOUS.test(String(a || '').trim()) ? 'various' : a), T = nkey(t); return A && T ? A + '|' + T : ''; };
+let sigIdx = new Map(); // sig -> list of track-key lists (null when the tracklist wasn't known)
+function addSig(v) {
+  if (!v || !(v.x === 'k' || v.x === 'l' || v.x === 'd')) return;
+  const sigs = new Set([v.s, v.s2, v.r ? recSig(v.r.a, v.r.t) : ''].filter(Boolean));
+  sigs.forEach(s => { if (!sigIdx.has(s)) sigIdx.set(s, []); sigIdx.get(s).push(v.tk && v.tk.length ? v.tk : null); });
+}
+function rebuildSigs() { sigIdx = new Map(); for (const k in D.seen) addSig(D.seen[k].v); }
+function versionCheck(h, d) {
+  const sets = [recSig(h.a, h.t), d && d.ar && d.ar.length ? recSig(artistLine(d.ar), d.t) : ''].filter(Boolean).flatMap(s => sigIdx.get(s) || []);
+  if (!sets.length) return null;
+  if (sets.some(x => !x)) return { gone: true };
+  if (!d) return { wait: true };
+  const known = new Set(sets.flat());
+  const fresh = (d.tr || []).filter(t => { const k = trKey(t.t); return k && !known.has(k); }).map(t => t.t);
+  return fresh.length ? { gone: false, fresh } : { gone: true };
 }
 function vidsOf(x) {
   const out = [], seen = new Set();
@@ -474,7 +500,7 @@ async function openDig(id) {
   if (!e || !e.v) return;
   stopRun();
   const g = e.v;
-  run = { id, dig: g, queue: [], next: null, exhausted: false, filling: null, front: null, hist: [], autos: 0, left: 0, tick: 0 };
+  run = { id, dig: g, queue: [], next: null, exhausted: false, filling: null, front: null, hist: [], autos: 0, left: 0, vers: 0, tick: 0 };
   try { sessionStorage.setItem('dig.open', id); } catch { /* blocked */ }
   g.used = Date.now();
   g.cur = g.cur || { si: 0, pg: 1, ix: 0 };
@@ -527,7 +553,12 @@ async function advance() {
       }
       const it = r.queue[0];
       if (!r.single && isSeen(it.h)) { pass(); continue; }
-      if (!r.single && !it.stay && leftOut(it.h.f, it.h.a, (it.h.lb || []).join(', '))) { r.left++; pass(); continue; }
+      if (!r.single && !it.stay) {
+        const v0 = versionCheck(it.h, null);
+        if (v0 && v0.gone) { r.vers++; pass(); continue; }
+        const why = leftOut(it.h.f, it.h.a, (it.h.lb || []).join(', '));
+        if (why) { recordLeft(it, why); r.left++; pass(); continue; }
+      }
       fill().catch(() => {}); prefetch();
       if (!it.det) { it.ctl = { lane: 'now', tag: 'd' + (++tagN) }; it.det = details(it.h, it.ctl); }
       else if (it.ctl) { it.ctl.lane = 'now'; promote(it.ctl.tag); }
@@ -542,13 +573,19 @@ async function advance() {
       if (!det) { pass(); continue; }
       it.d = det;
       if (!r.single && isSeen(it.h)) { pass(); continue; }
-      if (!r.single && !it.stay && leftOut(det.f, det.ar.length ? artistLine(det.ar) : it.h.a, det.lb.map(l => l.n).join(', '))) { r.left++; pass(); continue; }
+      if (!r.single && !it.stay) {
+        const v1 = versionCheck(it.h, det);
+        if (v1 && v1.gone) { r.vers++; pass(); continue; }
+        det.fresh = v1 && v1.fresh ? v1.fresh : null;
+        const why = leftOut(det.f, det.ar.length ? artistLine(det.ar) : it.h.a, det.lb.map(l => l.n).join(', '));
+        if (why) { recordLeft(it, why); r.left++; pass(); continue; }
+      }
       if (!r.single && !it.stay && prefs.noMajor) {
         if (det.major === undefined) {
           try { det.major = await majorOf(det.lb, it.ctl || { lane: 'now', tag: '' }); } catch { det.major = ''; }
           if (r !== run || r.tick !== tick) return;
         }
-        if (det.major) { r.left++; pass(); continue; }
+        if (det.major) { recordLeft(it, 'noMajor'); r.left++; pass(); continue; }
       }
       if (!det.vids.length && prefs.skip && !r.single && !it.stay) { record(it, 'n'); r.autos++; pass(); continue; }
       r.front = it;
@@ -562,9 +599,27 @@ function record(it, x) {
   const old = val('seen', k), r = snap(it);
   if (run && run.single && old && old.r && old.r.g) r.g = old.r.g; // keep where it was first found
   if (old && old.r && old.r.note) r.note = old.r.note;
-  put('seen', k, x === 'd' ? { x } : { x, r });
+  const h = it.h, d = it.d || {};
+  const s = recSig(h.a, h.t), s2 = d.ar && d.ar.length ? recSig(artistLine(d.ar), d.t || h.t) : '';
+  const tk = d.tr ? [...new Set(d.tr.map(t => trKey(t.t)).filter(Boolean))].slice(0, 16).map(t => t.slice(0, 40)) : [];
+  const v = { x, s, ...(s2 && s2 !== s ? { s2 } : {}), ...(tk.length ? { tk } : {}), ...(x === 'd' ? {} : { r }) };
+  put('seen', k, v);
+  addSig(v);
   recount(); drawCounts();
   return k;
+}
+/* the hidden pile: what a Leave out switch passed over, with enough to find it again */
+function recordLeft(it, why) {
+  const k = keyOf(it.h);
+  if (val('seen', k)) return;
+  const h = it.h, d = it.d;
+  put('seen', k, { x: 'o', w: why, r: {
+    rid: (d && d.rid) || h.rid || 0, mid: (d && d.mid) || h.mid || 0,
+    a: d && d.ar && d.ar.length ? artistLine(d.ar) : h.a, t: (d && d.t) || h.t,
+    l: d && d.lb && d.lb.length ? d.lb.map(l => l.n).join(', ') : (h.lb || []).join(', '),
+    y: (d && d.y) || h.y || '', c: (d && d.c) || h.c || '', f: (d && d.f) || h.f || '',
+    g: run && !run.single ? run.dig.name : '',
+  } });
 }
 function verdict(x) {
   const r = run;
@@ -589,7 +644,7 @@ function undo() {
   const r = run;
   if (!r || !r.hist.length) return;
   const u = r.hist.pop();
-  D.seen[u.k] = { m: Date.now(), v: u.prev }; save('seen'); markDirty('seen', u.k);
+  D.seen[u.k] = { m: Date.now(), v: u.prev }; save('seen'); markDirty('seen', u.k); rebuildSigs();
   recount(); drawCounts();
   if (r.single) return;
   if (u.x === 'k' && r.dig.kept) r.dig.kept--;
@@ -663,6 +718,7 @@ function infoHtml(it) {
   (d.lb.length ? d.lb.map(l => l.n) : (h.lb || [])).forEach(n => { if (favNames.has('l:' + nkey(n))) favTags.push(n); });
   const tags = [
     ...[...new Set(favTags)].map(n => `<span class="tag fav">★ ${esc(n)}</span>`),
+    ...(d.fresh ? [`<span class="tag fresh">Another version of one you’ve had · new: ${esc(d.fresh.slice(0, 3).join(', '))}${d.fresh.length > 3 ? '…' : ''}</span>`] : []),
     ...lh.map(x => `<span class="tag lib">In your rekordbox: ${esc(x.n)} · ${fmtN(x.c)}</span>`),
     ...(d.st || []).map(s => `<span class="tag">${esc(s)}</span>`),
   ].join('');
@@ -927,6 +983,7 @@ function drawRunMeta() {
   if (!run.single && g.kept) bits.push(`${fmtN(g.kept)} kept`);
   if (run.autos) bits.push(`${fmtN(run.autos)} with no videos set aside`);
   if (run.left) bits.push(`${fmtN(run.left)} left out`);
+  if (run.vers) bits.push(`${fmtN(run.vers)} other version${run.vers === 1 ? '' : 's'} skipped`);
   if (waitNote) bits.push(waitNote);
   $('#runMeta').textContent = bits.join(' · ');
 }
@@ -1319,6 +1376,7 @@ async function runSync() {
     if (touched.size) {
       if (touched.has('meta')) libLoad();
       if (touched.has('fav')) rebuildFavs();
+      if (touched.has('seen')) rebuildSigs();
       recount(); drawCounts(); drawDigs();
       if (view === 'kept') drawPiles(); else if (view === 'favs') drawFavs(); else if (view === 'rekordbox') drawLib();
     }
@@ -1401,7 +1459,7 @@ window.addEventListener('hashchange', () => showView(location.hash.slice(1)));
 async function init() {
   const got = await Promise.all(NAMES.map(n => idb.get(n)));
   NAMES.forEach((n, i) => { if (got[i] && typeof got[i] === 'object') D[n] = got[i]; });
-  libLoad(); rebuildFavs(); recount(); drawCounts();
+  libLoad(); rebuildFavs(); rebuildSigs(); recount(); drawCounts();
   $('#connect').hidden = !!token;
   showView(location.hash.slice(1) || 'dig');
   let open = null;
