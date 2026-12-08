@@ -2,7 +2,7 @@ name: Collect new releases
 
 on:
   schedule:
-    - cron: "23 4 * * *"   # every morning, 04:23 UK winter time (05:23 in summer)
+    - cron: "21 4 * * *"   # every morning, 04:21 UK winter time (05:21 in summer)
   workflow_dispatch:        # the "Run workflow" button on the Actions tab
 
 permissions:
