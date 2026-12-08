@@ -66,6 +66,7 @@
         <h2>New dig</h2>
         <p class="muted">Every release Discogs has for what you pick, one record at a time. Records you keep or bin never come back, in this dig or any other.</p>
         <div class="chips presets" id="presets" aria-label="Quick styles"></div>
+        <div class="row browse"><button type="button" class="btn ghost" data-browse="style" id="browseStyle">Browse all styles</button><button type="button" class="btn ghost" data-browse="country">Browse all countries</button></div>
         <div class="fgrid">
           <label>Style<input id="fStyle" class="field" list="styleList" placeholder="UK Garage"></label>
           <label>Genre<select id="fGenre" class="field"><option value="">Any genre</option></select></label>
@@ -219,6 +220,7 @@
   <form method="dialog" class="sheet-body" id="sheetBody"></form>
 </dialog>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="dig-data.js"></script>
 <script src="dig.js"></script>
 <script src="ptr.js"></script>
 </body>
