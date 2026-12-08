@@ -5,10 +5,10 @@ const SHOPS = {
   hardwax: { n: 'Hard Wax', c: 'var(--ink)' }, juno: { n: 'Juno', c: '#ff6a00' }, phonica: { n: 'Phonica', c: '#00a2a2' },
   boomkat: { n: 'Boomkat', c: '#d0215f' }, dubwise: { n: 'Dubwise Vinyl', c: '#2f8f3a' }, bandcamp: { n: 'Bandcamp', c: '#1da0c3' },
   idlehands: { n: 'Idle Hands', c: '#e5502b' }, decks: { n: 'Decks.de', c: '#e0a800' }, honestjons: { n: "Honest Jon's", c: '#7b4fa6' },
-  yoyaku: { n: 'Yoyaku', c: '#d81b7a' }, meditations: { n: 'Meditations', c: '#5f7f3a' }, rana: { n: 'Rana Musica', c: '#2b8fbd' }, dnr: { n: 'DNR Vinyl', c: '#c0392b' },
+  yoyaku: { n: 'Yoyaku', c: '#d81b7a' }, meditations: { n: 'Meditations', c: '#5f7f3a' }, rubadub: { n: 'Rubadub', c: '#e4572e' }, rana: { n: 'Rana Musica', c: '#2b8fbd' }, dnr: { n: 'DNR Vinyl', c: '#c0392b' },
   digital: { n: 'Bandcamp (digital)', c: '#2440ff' },
 };
-const CHANNELS = ['hardwax', 'idlehands', 'honestjons', 'decks', 'yoyaku', 'meditations', 'rana', 'dubwise', 'dnr', 'juno', 'phonica', 'boomkat', 'bandcamp'];
+const CHANNELS = ['hardwax', 'idlehands', 'honestjons', 'decks', 'yoyaku', 'rana', 'dubwise', 'rubadub', 'dnr', 'juno', 'phonica', 'boomkat', 'bandcamp'];
 const GENRES = { house: 'House', techno: 'Techno / electro', dub: 'Dub / reggae', bass: 'UKG / bass', leftfield: 'Leftfield / ambient' };
 const PAGE = 30;
 const ICON = {

@@ -68,9 +68,10 @@
     },
     "meditations": {
       "name": "Meditations",
-      "enabled": true,
+      "enabled": false,
       "collection": "new-arrivals-1",
-      "limit": 100
+      "limit": 100,
+      "_note": "Off at Will’s request (not a shop he knows). Turn back on with enabled:true."
     },
     "rana": {
       "name": "Rana Musica",
@@ -84,6 +85,13 @@
       "enabled": true,
       "collection": "latest-arrivals",
       "limit": 80
+    },
+    "rubadub": {
+      "name": "Rubadub",
+      "enabled": true,
+      "collection": "records-new-arrivals",
+      "limit": 100,
+      "clip_lookups_per_run": 60
     },
     "dnr": {
       "name": "DNR Vinyl",
