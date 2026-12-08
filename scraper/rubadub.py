@@ -12,7 +12,8 @@ from .common import cached_tracks, clean, genre_groups, get, item, log, page_tex
 
 BASE = "https://rubadub.co.uk"
 AUDIO_RE = re.compile(r"""https?:(?:\\?/){2}[^"'\s<>()]+?\.(?:mp3|m4a|ogg)(?:\?[^"'\s<>()]*)?""", re.I)
-SIDE_RE = re.compile(r"(?:^|[_\-\s.])([A-H]\d{0,2}|AA\d?)$", re.I)
+SIDE_RE = re.compile(r"(?:^|[_\-\s.])([A-H]\d{1,2}|AA\d?)(?=$|[_\-\s.])", re.I)
+NOISE_RE = re.compile(r"^(?:clips?|snip+ets?|snippets?|samples?|previews?|excerpts?)\b[\s_\-]*\d*[\s_\-]*", re.I)
 
 
 def _tagmap(tags):
@@ -25,12 +26,13 @@ def _tagmap(tags):
 
 
 def track_name(url, i):
+    """A1, B2… when the file name carries the side, else a tidied file name."""
     stem = urllib.parse.unquote(url.split("?")[0].rsplit("/", 1)[-1]).rsplit(".", 1)[0]
     m = SIDE_RE.search(stem)
     if m:
         return m.group(1).upper()
-    nice = clean(re.sub(r"[_]+", " ", stem))
-    return nice[:60] if nice and not re.fullmatch(r"[0-9a-f\- ]{12,}", nice, re.I) else f"Track {i + 1}"
+    nice = clean(NOISE_RE.sub("", re.sub(r"[_\-]+", " ", stem)))
+    return nice[:60] if nice and not re.fullmatch(r"[0-9a-f ]{12,}|\d+", nice, re.I) else f"Track {i + 1}"
 
 
 def parse_clips(page_html):
