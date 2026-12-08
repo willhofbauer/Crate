@@ -47,6 +47,11 @@ prefs.bc = Object.assign({ from: '', kind: '', pre: false, vinyl: false, tag: ''
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safe = u => (typeof u === 'string' && /^https:\/\//.test(u)) ? u : '';
 const shopName = s => (SHOPS[s] || { n: s }).n;
+/* a single track in the crate is filed under its record's key plus ::t and the track's number */
+const TRK = '::t';
+const baseKey = k => { const i = k.indexOf(TRK); return i < 0 ? k : k.slice(0, i); };
+const trackKey = (k, i) => k + TRK + i;
+const PENCIL = '<svg viewBox="0 0 24 24"><path d="M4 17.3V20h2.7L17.4 9.3l-2.7-2.7zM19.7 7a1 1 0 000-1.4l-1.3-1.3a1 1 0 00-1.4 0l-1.2 1.2 2.7 2.7z"/></svg>';
 const dot = s => `<span class="dot" style="background:${(SHOPS[s] || {}).c || '#888'}"></span>`;
 const hasDigital = r => !!r.digital || r.offers.some(o => (o.formats || []).includes('digital'));
 const hasVinyl = r => r.offers.some(o => (o.formats || []).includes('vinyl'));
@@ -138,7 +143,7 @@ async function load() {
   all.forEach((r, i) => { r.i = i; byKey.set(r.k, r); });
   // keep crate snapshots fresh while the record is still in the feed
   let changed = false;
-  for (const k in crate) { const r = byKey.get(k); if (r) { crate[k].r = snap(r); changed = true; } }
+  for (const k in crate) { const r = byKey.get(baseKey(k)); if (r) { crate[k].r = snap(r); changed = true; } }
   if (changed) store.set('crate', crate);
   drawChips(); drawStatus(); apply(); drawCrate(); drawSyncNote();
   if (sync) scheduleSync(600);
@@ -174,8 +179,8 @@ const rawSet = store.set.bind(store);
 const syncValue = n => n === 'crate' ? crate : n === 'skipped' ? skipped : n === 'hidden' ? hidden : heard;
 const asMap = (n, v) => n === 'hidden' ? Object.fromEntries((v || []).map(h => [h.t + ':' + nkey(h.n), h])) : (v || {});
 // a crate entry's record snapshot is refreshed from the feed on every device, so it isn't a change
-const fingerprint = (n, v) => JSON.stringify(n === 'crate' ? [v.s, v.b || 0, v.shop || ''] : v);
-const itemTime = (n, v) => n === 'crate' ? Math.max(v.s || 0, v.b || 0) : n === 'hidden' ? (v.s || 0) : (+v || 0);
+const fingerprint = (n, v) => JSON.stringify(n === 'crate' ? [v.s, v.b || 0, v.shop || '', ...(v.n ? [v.n] : [])] : v);
+const itemTime = (n, v) => n === 'crate' ? Math.max(v.s || 0, v.b || 0, v.nt || 0) : n === 'hidden' ? (v.s || 0) : (+v || 0);
 function noteChanges(n, first) {
   if (!sync) return false;
   const cur = asMap(n, syncValue(n)), sh = (sync.shadow[n] ||= {}), lg = (sync.log[n] ||= {}), now = Date.now();
@@ -211,7 +216,7 @@ function takeDoc(doc, startedAt) {
       lg[k] = r.m;
       if (r.v === null) { delete sh[k]; continue; }
       let v = r.v;
-      if (n === 'crate' && v && v.r) { const live = byKey.get(k); if (live) v = { ...v, r: snap(live) }; }
+      if (n === 'crate' && v && v.r) { const live = byKey.get(baseKey(k)); if (live) v = { ...v, r: snap(live) }; }
       next[k] = v; sh[k] = fingerprint(n, v);
     }
     if (n === 'crate') crate = next; else if (n === 'skipped') skipped = next; else if (n === 'heard') heard = next; else hidden = Object.values(next);
@@ -222,9 +227,7 @@ function takeDoc(doc, startedAt) {
   if (before.skipped !== after.skipped || before.hidden !== after.hidden) { drawChips(); apply(); }
   if (before.crate !== after.crate) {
     drawCrate(); syncPlayerSave();
-    document.querySelectorAll('#feed .rel').forEach(li => li.querySelectorAll('[data-act="save"]').forEach(b => {
-      const on = !!crate[li.dataset.k]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.innerHTML = ICON.heart + (on ? 'In crate' : 'Save');
-    }));
+    document.querySelectorAll('#feed .rel').forEach(li => paintSavedIn(li));
   }
 }
 let syncBusy = false, syncAgain = false, syncTimer = 0;
@@ -582,8 +585,8 @@ function card(r) {
   </li>`;
 }
 function trackRow(r, t, i) {
-  const on = now && now.k === r.k && now.ti === i;
-  return `<li><button class="trk${on ? ' on' : ''}" data-act="play" data-t="${i}"><span class="ic">${ICON.play}</span><span class="nm">${esc(t.n || 'Track ' + (i + 1))}</span>${on && !audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}</button></li>`;
+  const on = now && now.k === r.k && now.ti === i, saved = !!crate[trackKey(r.k, i)];
+  return `<li class="trow"><button class="trk${on ? ' on' : ''}" data-act="play" data-t="${i}"><span class="ic">${ICON.play}</span><span class="nm">${esc(t.n || 'Track ' + (i + 1))}</span>${on && !audio.paused ? '<span class="eq"><i></i><i></i><i></i></span>' : ''}</button><button class="trk-save${saved ? ' on' : ''}" data-act="savetrack" data-t="${i}" aria-pressed="${saved}" aria-label="${saved ? 'Remove this track from your crate' : 'Save just this track to your crate'}" title="Save just this track">${ICON.heart}</button></li>`;
 }
 
 $('#feed').addEventListener('click', e => {
@@ -596,6 +599,7 @@ $('#feed').addEventListener('click', e => {
     if (now && now.k === r.k && now.ti === ti) { audio.paused ? audio.play() : audio.pause(); return; }
     play(r, ti);
   } else if (act === 'save') { toggleSave(r); }
+  else if (act === 'savetrack') { toggleTrack(r, +b.dataset.t); }
   else if (act === 'skip') {
     skipped[r.k] = Date.now(); store.set('skipped', skipped); li.remove();
     list = list.filter(x => x.k !== r.k); rendered = Math.max(0, rendered - 1);
@@ -675,32 +679,49 @@ function toggleSave(r) {
   if (crate[r.k]) { delete crate[r.k]; toast('Removed from crate'); }
   else { crate[r.k] = { s: Date.now(), r: snap(r) }; toast('Saved to crate'); }
   store.set('crate', crate);
-  document.querySelectorAll(`.rel[data-k="${CSS.escape(r.k)}"] [data-act="save"]`).forEach(b => {
-    const on = !!crate[r.k]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.innerHTML = ICON.heart + (on ? 'In crate' : 'Save');
-  });
+  paintSaved(r.k);
   syncPlayerSave(); drawCrate();
 }
+function toggleTrack(r, i) {
+  const k = trackKey(r.k, i), t = (r.tracks || [])[i] || {};
+  if (crate[k]) { delete crate[k]; toast('Track removed from crate'); }
+  else { crate[k] = { s: Date.now(), r: snap(r), t: { i, n: t.n || `Track ${i + 1}` } }; toast('Track saved to crate'); }
+  store.set('crate', crate);
+  paintSaved(r.k); drawCrate();
+}
+function paintSavedIn(li) {
+  const k = li.dataset.k;
+  li.querySelectorAll('[data-act="save"]').forEach(b => { const on = !!crate[k]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); b.innerHTML = ICON.heart + (on ? 'In crate' : 'Save'); });
+  li.querySelectorAll('[data-act="savetrack"]').forEach(b => {
+    const on = !!crate[trackKey(k, +b.dataset.t)];
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+    b.setAttribute('aria-label', on ? 'Remove this track from your crate' : 'Save just this track to your crate');
+  });
+}
+const paintSaved = k => document.querySelectorAll(`.rel[data-k="${CSS.escape(k)}"]`).forEach(paintSavedIn);
 function groupOf(entry) {
   const r = entry.r;
   if (entry.shop) return entry.shop;
+  if (entry.t) return 'digital'; // a single track is bought as a download
   const avail = r.offers.find(o => !o.soldout) || r.offers[0];
   if (avail) return avail.shop;
   return r.digital ? 'digital' : 'other';
 }
 function drawCrate() {
-  const entries = Object.values(crate).sort((a, b) => b.s - a.s);
-  const open = entries.filter(e => !e.b), bought = entries.filter(e => e.b);
+  const entries = Object.entries(crate).sort((a, b) => b[1].s - a[1].s);
+  const open = entries.filter(([, e]) => !e.b), bought = entries.filter(([, e]) => e.b);
+  const trks = open.filter(([, e]) => e.t).length, recs = open.length - trks;
   $('#crateCount').textContent = open.length; $('#crateCount').dataset.n = open.length;
-  $('#crateSummary').textContent = open.length ? `${open.length} record${open.length > 1 ? 's' : ''} to buy` : 'Your crate is empty. Tap Save on anything you like.';
+  $('#crateSummary').textContent = open.length ? [recs ? `${recs} record${recs > 1 ? 's' : ''}` : '', trks ? `${trks} track${trks > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ') + ' to buy' : 'Your crate is empty. Tap Save on anything you like, or the heart by a single track.';
   const groups = new Map();
-  open.forEach(e => { const g = groupOf(e); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); });
+  open.forEach(([k, e]) => { const g = groupOf(e); if (!groups.has(g)) groups.set(g, []); groups.get(g).push([k, e]); });
   const order = [...groups.keys()].sort((a, b) => groups.get(b).length - groups.get(a).length);
   let html = order.map(g => {
     const items = groups.get(g);
-    const total = sumPrices(items.map(e => (e.r.offers.find(o => o.shop === g) || {}).price));
-    return `<section class="shop-group"><h2>${dot(g)}${esc(shopName(g))} <small>${items.length} · ${esc(total)}</small></h2>${items.map(citem).join('')}</section>`;
+    const total = sumPrices(items.filter(([, e]) => !e.t).map(([, e]) => (e.r.offers.find(o => o.shop === g) || {}).price));
+    return `<section class="shop-group"><h2>${dot(g)}${esc(shopName(g))} <small>${items.length} · ${esc(total)}</small></h2>${items.map(([k, e]) => citem(k, e)).join('')}</section>`;
   }).join('');
-  if (bought.length) html += `<details class="bought-list"><summary>Bought (${bought.length})</summary>${bought.map(citem).join('')}<button class="btn ghost" data-cact="clearbought">Clear bought</button></details>`;
+  if (bought.length) html += `<details class="bought-list"><summary>Bought (${bought.length})</summary>${bought.map(([k, e]) => citem(k, e)).join('')}<button class="btn ghost" data-cact="clearbought">Clear bought</button></details>`;
   $('#crate').innerHTML = html;
 }
 function sumPrices(prices) {
@@ -708,20 +729,22 @@ function sumPrices(prices) {
   prices.filter(Boolean).forEach(p => { const m = /^(\D*?)\s?([\d.,]+)/.exec(p); if (m) sums[m[1] || ''] = (sums[m[1] || ''] || 0) + parseFloat(m[2].replace(',', '.')); });
   return Object.entries(sums).map(([c, v]) => `${c}${v.toFixed(2)}`).join(' + ') || 'no prices';
 }
-function citem(e) {
-  const r = e.r, g = groupOf(e);
+function citem(k, e) {
+  const r = e.r, g = groupOf(e), tn = e.t ? e.t.n : '';
   const offers = r.offers.map(o => `<a class="offer${o.shop === g ? ' pick' : ''}${o.soldout ? ' out' : ''}" href="${esc(safe(o.url))}" target="_blank" rel="noopener">${dot(o.shop)}${esc(shopName(o.shop))}${o.price ? ` <span class="p">${esc(o.price)}</span>` : ''}${o.soldout ? ' <span class="p">sold out</span>' : ''}</a>`).join('');
   const choices = [...new Set([...r.offers.map(o => o.shop), ...(r.digital ? ['digital'] : [])])];
   const dig = r.digital?.u ? `<a class="offer" href="${esc(safe(r.digital.u))}" target="_blank" rel="noopener">${dot('bandcamp')}Bandcamp <span class="p">digital</span></a>` : '';
-  return `<article class="citem${e.b ? ' bought' : ''}" data-k="${esc(r.k)}">
+  return `<article class="citem${e.b ? ' bought' : ''}${e.t ? ' one' : ''}" data-k="${esc(k)}">
     <span class="cv">${safe(r.cover) ? `<img class="cover" src="${esc(r.cover)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>
-    <h3 class="who">${esc(r.artist)}<br><span class="t">${esc(r.title)}</span></h3>
-    <p class="meta">${[r.label, r.cat].filter(Boolean).map(esc).join(' · ')}</p>
-    <div class="row"><span class="lbl">Buy</span>${offers}${dig}</div>
-    <div class="row digital"><span class="lbl">Digital</span>${searchLinks(r).map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</div>
+    <h3 class="who">${esc(r.artist)}<br><span class="t">${e.t ? `♪ ${esc(tn)}` : esc(r.title)}</span></h3>
+    <p class="meta">${e.t ? `Track from ${esc(r.title)}${r.label ? ' · ' : ''}` : ''}${[r.label, r.cat].filter(Boolean).map(esc).join(' · ')}</p>
+    ${e.n ? `<p class="cnote" data-cact="note" title="Edit note">${esc(e.n)}</p>` : ''}
+    <div class="row"><span class="lbl">${e.t ? 'Record' : 'Buy'}</span>${offers}${dig}</div>
+    <div class="row digital"><span class="lbl">Digital</span>${searchLinks(e.t ? { artist: r.artist, title: tn } : r).map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' · ')}</div>
     <div class="row acts">
       ${choices.length > 1 ? `<select class="move" data-cact="move" aria-label="Buy from">${choices.map(c => `<option value="${esc(c)}"${c === g ? ' selected' : ''}>Buy from ${esc(shopName(c))}</option>`).join('')}</select>` : ''}
       <span class="spacer"></span>
+      <button class="btn ghost only" data-cact="note" aria-label="${e.n ? 'Edit note' : 'Add a note'}" title="${e.n ? 'Edit note' : 'Add a note'}">${PENCIL}</button>
       ${r.tracks?.length ? `<button class="btn ghost" data-cact="play" aria-label="Play">${ICON.play}</button>` : ''}
       <button class="btn${e.b ? '' : ' primary'}" data-cact="bought">${e.b ? 'Not bought' : 'Bought'}</button>
       <button class="btn ghost" data-cact="remove" aria-label="Remove">${ICON.x}</button>
@@ -734,11 +757,27 @@ $('#crate').addEventListener('click', e => {
   const k = b.closest('.citem')?.dataset.k; const entry = crate[k]; if (!entry) return;
   const act = b.dataset.cact;
   if (act === 'bought') { entry.b = entry.b ? 0 : Date.now(); }
-  else if (act === 'remove') { delete crate[k]; toast('Removed', { label: 'Undo', fn: () => { crate[k] = entry; store.set('crate', crate); drawCrate(); } }); }
-  else if (act === 'play') { play(byKey.get(k) || entry.r, 0); return; }
+  else if (act === 'remove') { delete crate[k]; toast('Removed', { label: 'Undo', fn: () => { crate[k] = entry; store.set('crate', crate); drawCrate(); paintSaved(baseKey(k)); } }); }
+  else if (act === 'play') { const rec = byKey.get(baseKey(k)) || entry.r, ti = entry.t ? entry.t.i : 0; if (rec.tracks?.[ti]) play(rec, ti); else play(rec, 0); return; }
+  else if (act === 'note') { noteSheet(k); return; }
   store.set('crate', crate); drawCrate();
-  document.querySelectorAll(`.rel[data-k="${CSS.escape(k)}"] [data-act="save"]`).forEach(x => { const on = !!crate[k]; x.classList.toggle('on', on); x.innerHTML = ICON.heart + (on ? 'In crate' : 'Save'); });
+  paintSaved(baseKey(k)); syncPlayerSave();
 });
+function noteSheet(k) {
+  const e = crate[k]; if (!e) return;
+  sheet(`<h2>Note</h2><p class="muted">${esc(e.r.artist)} – ${esc(e.t ? e.t.n : e.r.title)}</p>
+    <textarea id="noteIn" class="notein" maxlength="600" placeholder="Which track, where to play it, what to check…">${esc(e.n || '')}</textarea>
+    <div class="row"><button class="btn primary" type="button" id="noteSave">Save note</button>${e.n ? '<button class="btn ghost" type="button" id="noteDel">Delete note</button>' : ''}<button class="btn ghost" value="close">Cancel</button></div>`);
+  const done = v => {
+    if (!crate[k]) return;
+    if (v) crate[k].n = v; else delete crate[k].n;
+    crate[k].nt = Date.now();
+    store.set('crate', crate); drawCrate(); $('#sheet').close();
+  };
+  $('#noteSave').onclick = () => done($('#noteIn').value.trim().slice(0, 600));
+  if ($('#noteDel')) $('#noteDel').onclick = () => done('');
+  setTimeout(() => { const t = $('#noteIn'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }, 60);
+}
 $('#crate').addEventListener('change', e => {
   const s = e.target.closest('select[data-cact="move"]'); if (!s) return;
   const k = s.closest('.citem').dataset.k; crate[k].shop = s.value; store.set('crate', crate); drawCrate();
@@ -749,9 +788,10 @@ function listText() {
   const groups = {};
   open.forEach(e => { (groups[groupOf(e)] ||= []).push(e); });
   return Object.entries(groups).map(([g, es]) => `${shopName(g).toUpperCase()}\n` + es.map(e => {
-    const r = e.r, o = r.offers.find(x => x.shop === g);
+    const r = e.r, o = e.t ? null : r.offers.find(x => x.shop === g);
     const url = o?.url || r.digital?.u || '';
-    return `- ${r.artist} – ${r.title}${r.cat ? ` [${r.cat}]` : ''}${o?.price ? ` ${o.price}` : ''}${url ? `\n  ${url}` : ''}${r.digital?.u && g !== 'digital' ? `\n  digital: ${r.digital.u}` : ''}`;
+    const what = e.t ? `${e.t.n} (track from ${r.title})` : r.title;
+    return `- ${r.artist} – ${what}${r.cat ? ` [${r.cat}]` : ''}${o?.price ? ` ${o.price}` : ''}${e.n ? `\n  note: ${e.n.replace(/\s*\n\s*/g, ' / ')}` : ''}${url ? `\n  ${url}` : ''}${r.digital?.u && g !== 'digital' ? `\n  digital: ${r.digital.u}` : ''}`;
   }).join('\n')).join('\n\n');
 }
 $('#copyList').onclick = async () => {
