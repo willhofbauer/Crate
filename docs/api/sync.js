@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { get, put, BlobPreconditionFailedError } from '@vercel/blob';
 
 const CODE = /^[0-9A-HJKMNP-TV-Z]{16}$/;
-const NAMES = ['crate', 'skipped', 'hidden', 'heard'];
+const NAMES = ['crate', 'skipped', 'hidden', 'heard', 'favs'];
 const KEEP_DELETED = 90 * 864e5;
 const KEEP_HEARD = 150 * 864e5;
 const MAX_BYTES = 3_000_000;

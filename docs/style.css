@@ -225,3 +225,8 @@ select.chip.sel{appearance:none;-webkit-appearance:none;padding-right:26px;max-w
 .citem .cnote{grid-column:1/-1;margin:4px 0 0;padding:7px 10px;border-radius:9px;background:var(--chip);font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}
 .citem .btn.only svg{width:16px;height:16px;fill:currentColor}
 .sheet textarea.notein{font:15px/1.45 Inter,system-ui,sans-serif;min-height:120px}
+
+/* favourite artists and labels */
+.tag.fav{background:color-mix(in srgb,#e0a800 22%,transparent);color:light-dark(#6d5200,#f2cf63)}
+.hide-opts .btn.on{border-color:#e0a800}
+.sheet .sheet-h2{margin-top:18px}

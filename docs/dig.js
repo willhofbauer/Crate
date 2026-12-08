@@ -247,7 +247,13 @@ function libHits(names, labels) {
   return out;
 }
 let favNames = new Set();
-function rebuildFavs() { favNames = new Set(Object.values(D.fav).filter(e => e.v).map(e => e.v.t + ':' + nkey(e.v.n))); }
+/* favourites starred in the feed (by name, kept by the rest of the app) */
+function feedFavs() {
+  try { const v = JSON.parse(localStorage.getItem('crate.favs') || '[]'); return Array.isArray(v) ? v.filter(h => h && (h.t === 'a' || h.t === 'l') && h.n) : []; } catch { return []; }
+}
+function rebuildFavs() {
+  favNames = new Set([...Object.values(D.fav).filter(e => e.v).map(e => e.v.t + ':' + nkey(e.v.n)), ...feedFavs().map(h => h.t + ':' + nkey(h.n))]);
+}
 const isFav = (t, id) => !!val('fav', t + id);
 
 /* ---------- digs ---------- */
@@ -1055,7 +1061,15 @@ function drawFavs() {
   const L = favs.filter(f => f.t === 'l'), A = favs.filter(f => f.t === 'a');
   $('#favL').innerHTML = L.length ? L.map(favRow).join('') : '<li class="empty-note">Tap ☆ next to a label on any record.</li>';
   $('#favA').innerHTML = A.length ? A.map(favRow).join('') : '<li class="empty-note">Tap ☆ next to an artist on any record.</li>';
+  const here = new Set(favs.map(f => f.t + ':' + nkey(f.n)));
+  const F = feedFavs().filter(h => !here.has(h.t + ':' + nkey(h.n))).sort((a, b) => (a.t === b.t ? a.n.localeCompare(b.n) : a.t === 'l' ? -1 : 1));
+  $('#favFeedBox').hidden = !F.length;
+  $('#favF').innerHTML = F.map(h => `<li class="rrow" data-t="${h.t}" data-n="${esc(h.n)}"><span class="nm">★ ${esc(h.n)}<small>${h.t === 'l' ? 'Label' : 'Artist'}</small></span><button class="btn primary" type="button" data-a="libdig">Dig</button></li>`).join('');
 }
+$('#favF').addEventListener('click', e => {
+  const b = e.target.closest('[data-a="libdig"]'), li = e.target.closest('[data-n]');
+  if (b && li) libDig(li.dataset.t, li.dataset.n);
+});
 function favClick(e) {
   const b = e.target.closest('[data-a]'), li = e.target.closest('[data-id]');
   if (!b || !li) return;
@@ -1297,7 +1311,7 @@ function showView(v) {
   document.querySelectorAll('#sub [data-v]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
   if (v === 'dig') { $('#home').hidden = !!run; $('#run').hidden = !run; if (!run) drawDigs(); }
   if (v === 'kept') drawPiles();
-  if (v === 'favs') drawFavs();
+  if (v === 'favs') { rebuildFavs(); drawFavs(); }
   if (v === 'rekordbox') drawLib();
   drawVerdict();
   if (location.hash.slice(1) !== v) history.replaceState(null, '', '#' + v);

@@ -30,6 +30,7 @@ let crate = store.get('crate', {});        // key -> { s: savedAt, shop, r: snap
 let skipped = store.get('skipped', {});    // key -> time
 let heard = store.get('heard', {});        // key -> time
 let hidden = store.get('hidden', []);      // [{ t: 'a' artist | 'l' label, n: name, s: time }]
+let favs = store.get('favs', []);          // favourite artists and labels, same shape as hidden
 let prefs = Object.assign({ shops: [], fmt: '', genres: [], fresh: false, unheard: false, english: true }, store.get('prefs', {}));
 const visits = store.get('visits', {});
 const todayStr = new Date().toLocaleDateString('en-CA');
@@ -67,8 +68,16 @@ function artistParts(a) {
   return [...new Set([whole, ...parts])];
 }
 let hiddenKeys = new Set();
-function rebuildHidden() { hiddenKeys = new Set(hidden.map(h => h.t + ':' + nkey(h.n))); }
+function rebuildHidden() { hiddenKeys = new Set(hidden.map(h => h.t + ':' + nkey(h.n))); favKeys = new Set(favs.map(h => h.t + ':' + nkey(h.n))); }
+let favKeys = new Set();
 rebuildHidden();
+function isFavRec(r) {
+  if (!favKeys.size) return false;
+  if (artistParts(r.artist).some(p => favKeys.has('a:' + nkey(p)))) return true;
+  if (r.label && favKeys.has('l:' + nkey(r.label))) return true;
+  if (r.bc && r.bc.from && favKeys.has((r.bc.isLabel ? 'l:' : 'a:') + nkey(r.bc.from))) return true;
+  return false;
+}
 function isHidden(r) {
   if (!hiddenKeys.size) return false;
   if (artistParts(r.artist).some(p => hiddenKeys.has('a:' + nkey(p)))) return true;
@@ -172,15 +181,15 @@ function snap(r) {
    Every change to the crate, skips, hidden names and what you've heard is timed. On open, on
    coming back to the app and a moment after a change, the app swaps everything with the server
    (api/sync), which keeps the newest version of each item. */
-const SYNC_NAMES = ['crate', 'skipped', 'hidden', 'heard'];
+const SYNC_NAMES = ['crate', 'skipped', 'hidden', 'heard', 'favs'];
 const SYNC_ABC = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 let sync = store.get('sync', null);  // { code, at, err, log: { name: { key: changedAt } }, shadow: { name: { key: fingerprint } } }
 const rawSet = store.set.bind(store);
-const syncValue = n => n === 'crate' ? crate : n === 'skipped' ? skipped : n === 'hidden' ? hidden : heard;
-const asMap = (n, v) => n === 'hidden' ? Object.fromEntries((v || []).map(h => [h.t + ':' + nkey(h.n), h])) : (v || {});
+const syncValue = n => n === 'crate' ? crate : n === 'skipped' ? skipped : n === 'hidden' ? hidden : n === 'favs' ? favs : heard;
+const asMap = (n, v) => n === 'hidden' || n === 'favs' ? Object.fromEntries((v || []).map(h => [h.t + ':' + nkey(h.n), h])) : (v || {});
 // a crate entry's record snapshot is refreshed from the feed on every device, so it isn't a change
 const fingerprint = (n, v) => JSON.stringify(n === 'crate' ? [v.s, v.b || 0, v.shop || '', ...(v.n ? [v.n] : [])] : v);
-const itemTime = (n, v) => n === 'crate' ? Math.max(v.s || 0, v.b || 0, v.nt || 0) : n === 'hidden' ? (v.s || 0) : (+v || 0);
+const itemTime = (n, v) => n === 'crate' ? Math.max(v.s || 0, v.b || 0, v.nt || 0) : n === 'hidden' || n === 'favs' ? (v.s || 0) : (+v || 0);
 function noteChanges(n, first) {
   if (!sync) return false;
   const cur = asMap(n, syncValue(n)), sh = (sync.shadow[n] ||= {}), lg = (sync.log[n] ||= {}), now = Date.now();
@@ -204,7 +213,7 @@ function syncDoc() {
   return doc;
 }
 function takeDoc(doc, startedAt) {
-  const before = { crate: Object.keys(crate).map(k => k + fingerprint('crate', crate[k])).join(), skipped: Object.keys(skipped).join(), hidden: JSON.stringify(hidden) };
+  const before = { crate: Object.keys(crate).map(k => k + fingerprint('crate', crate[k])).join(), skipped: Object.keys(skipped).join(), hidden: JSON.stringify(hidden), favs: JSON.stringify(favs) };
   for (const n of SYNC_NAMES) {
     const remote = (doc && doc[n]) || {}, cur = asMap(n, syncValue(n)), lg = (sync.log[n] ||= {}), sh = (sync.shadow[n] ||= {}), next = {};
     for (const k of new Set([...Object.keys(remote), ...Object.keys(cur), ...Object.keys(lg)])) {
@@ -219,12 +228,12 @@ function takeDoc(doc, startedAt) {
       if (n === 'crate' && v && v.r) { const live = byKey.get(baseKey(k)); if (live) v = { ...v, r: snap(live) }; }
       next[k] = v; sh[k] = fingerprint(n, v);
     }
-    if (n === 'crate') crate = next; else if (n === 'skipped') skipped = next; else if (n === 'heard') heard = next; else hidden = Object.values(next);
+    if (n === 'crate') crate = next; else if (n === 'skipped') skipped = next; else if (n === 'heard') heard = next; else if (n === 'favs') favs = Object.values(next); else hidden = Object.values(next);
     rawSet(n, syncValue(n));
   }
   rebuildHidden();
-  const after = { crate: Object.keys(crate).map(k => k + fingerprint('crate', crate[k])).join(), skipped: Object.keys(skipped).join(), hidden: JSON.stringify(hidden) };
-  if (before.skipped !== after.skipped || before.hidden !== after.hidden) { drawChips(); apply(); }
+  const after = { crate: Object.keys(crate).map(k => k + fingerprint('crate', crate[k])).join(), skipped: Object.keys(skipped).join(), hidden: JSON.stringify(hidden), favs: JSON.stringify(favs) };
+  if (before.skipped !== after.skipped || before.hidden !== after.hidden || before.favs !== after.favs) { drawChips(); apply(); }
   if (before.crate !== after.crate) {
     drawCrate(); syncPlayerSave();
     document.querySelectorAll('#feed .rel').forEach(li => paintSavedIn(li));
@@ -276,7 +285,7 @@ function drawSyncNote() {
 function syncSheet() {
   const backup = `<details class="bk"><summary>Back up or move by hand</summary>
       <p class="muted">Copy this text somewhere safe, or paste it into Diggly Digs on another device and tap Restore.</p>
-      <textarea id="bk">${esc(JSON.stringify({ crate, skipped, hidden, v: 1 }))}</textarea>
+      <textarea id="bk">${esc(JSON.stringify({ crate, skipped, hidden, favs, v: 1 }))}</textarea>
       <div class="row"><button class="btn" type="button" id="bkCopy">Copy</button><button class="btn" type="button" id="bkRestore">Restore from text</button></div>
     </details>`;
   if (sync) {
@@ -317,7 +326,8 @@ function syncSheet() {
       const d = JSON.parse($('#bk').value);
       Object.assign(crate, d.crate || {}); Object.assign(skipped, d.skipped || {});
       (Array.isArray(d.hidden) ? d.hidden : []).forEach(h => { if (h && (h.t === 'a' || h.t === 'l') && h.n && !hiddenKeys.has(h.t + ':' + nkey(h.n))) { hidden.push(h); rebuildHidden(); } });
-      store.set('crate', crate); store.set('skipped', skipped); store.set('hidden', hidden); drawChips(); drawCrate(); apply(); $('#sheet').close(); toast('Restored');
+      (Array.isArray(d.favs) ? d.favs : []).forEach(h => { if (h && (h.t === 'a' || h.t === 'l') && h.n && !favKeys.has(h.t + ':' + nkey(h.n))) { favs.push(h); rebuildHidden(); } });
+      store.set('crate', crate); store.set('skipped', skipped); store.set('hidden', hidden); store.set('favs', favs); drawChips(); drawCrate(); apply(); $('#sheet').close(); toast('Restored');
     } catch { toast('That text isn’t a backup'); }
   };
 }
@@ -336,6 +346,7 @@ function drawChips() {
   c.push(chip('fmt:digital', 'Digital', prefs.fmt === 'digital'));
   c.push('<span class="chip-sep"></span>');
   for (const g in GENRES) c.push(chip('genre:' + g, GENRES[g], prefs.genres.includes(g)));
+  if (favs.length || prefs.favs) c.push('<span class="chip-sep"></span>', chip('favs', `★ Favourites (${favs.length})`, prefs.favs));
   if (hidden.length) c.push('<span class="chip-sep"></span>', `<button class="chip" data-chip="hidden">Hidden (${hidden.length})</button>`);
   $('#chipRow').innerHTML = c.join('');
   drawChannels(order);
@@ -364,6 +375,7 @@ function drawBcChips() {
   c.push(chip('bc:vinyl', 'Vinyl', prefs.bc.vinyl));
   c.push(chip('unheard', 'Unheard', prefs.unheard));
   c.push(`<button class="chip" data-chip="bc:follows">Everyone you follow</button>`);
+  if (favs.length || prefs.favs) c.push(chip('favs', `★ Favourites (${favs.length})`, prefs.favs));
   if (hidden.length) c.push(`<button class="chip" data-chip="hidden">Hidden (${hidden.length})</button>`);
   if (tags.length) c.push('<span class="chip-sep"></span>');
   tags.forEach(t => c.push(chip('bc:tag:' + t, t, prefs.bc.tag === t)));
@@ -375,6 +387,7 @@ $('#chipRow').addEventListener('change', e => {
 });
 function passesBc(r) {
   if (!r.bc || skipped[r.k] || isHidden(r)) return false;
+  if (prefs.favs && !isFavRec(r)) return false;
   const f = prefs.bc;
   if (f.from && r.bc.from !== f.from) return false;
   if (f.kind === 'label' && !r.bc.isLabel) return false;
@@ -429,7 +442,8 @@ $('#chipRow').addEventListener('click', e => {
     if (what === 'tag') prefs.bc.tag = prefs.bc.tag === val2 ? '' : val2;
     store.set('prefs', prefs); drawChips(); apply(); window.scrollTo({ top: 0 }); return;
   }
-  if (kind === 'fresh') prefs.fresh = !prefs.fresh;
+  if (kind === 'favs') prefs.favs = !prefs.favs;
+  else if (kind === 'fresh') prefs.fresh = !prefs.fresh;
   else if (kind === 'unheard') prefs.unheard = !prefs.unheard;
   else if (kind === 'fmt') prefs.fmt = prefs.fmt === val ? '' : val;
   else if (kind === 'genre') prefs.genres = toggle(prefs.genres, val);
@@ -479,6 +493,7 @@ $('#q').addEventListener('input', e => { clearTimeout(qTimer); qTimer = setTimeo
 
 function passes(r) {
   if (skipped[r.k] || isHidden(r)) return false;
+  if (prefs.favs && !isFavRec(r)) return false;
   if (prefs.off.length && !r.offers.some(o => !prefs.off.includes(o.shop))) return false;
   if (prefs.fmt === 'vinyl' && !hasVinyl(r)) return false;
   if (prefs.fmt === 'digital' && !hasDigital(r)) return false;
@@ -550,6 +565,7 @@ function card(r) {
   const shown = tr.slice(0, 3);
   const offers = r.offers.map(o => `<a class="offer${o.soldout ? ' out' : ''}" href="${esc(safe(o.url))}" target="_blank" rel="noopener">${dot(o.shop)}${esc(shopName(o.shop))}${o.price ? ` <span class="p">${esc(o.price)}</span>` : ''}${o.pre ? ' <span class="p">pre</span>' : ''}</a>`).join('');
   const tags = [
+    isFavRec(r) ? '<span class="tag fav">★ Favourite</span>' : '',
     isNew ? '<span class="tag new">New</span>' : '',
     hasDigital(r) ? '<span class="tag dig">Digital</span>' : '',
     ...(r.tags || []).map(t => `<span class="tag">${esc(GENRES[t] || t)}</span>`),
@@ -620,12 +636,34 @@ function hideSheet(r) {
   artistParts(r.artist).forEach(n => add('a', n));
   if (r.label) add('l', r.label);
   if (r.bc && !r.bc.isLabel && nkey(r.bc.from) !== nkey(r.artist)) add('a', r.bc.from);
-  sheet(`<h2>Never show me…</h2>
-    ${opts.length ? `<div class="hide-opts">${opts.map((o, i) => `<button type="button" class="btn" data-h="${i}">${o.t === 'a' ? 'Anything by' : 'Anything on'} <b>${esc(o.n)}</b>${hiddenKeys.has(o.t + ':' + nkey(o.n)) ? ' <span class="muted">(already hidden)</span>' : ''}</button>`).join('')}</div>
-    <p class="muted">This covers the feed, the Bandcamp tab and search, including anything new that turns up later. Tap Hidden in the filters to bring them back.</p>`
-    : '<p>There’s no artist or label name on this one to hide. Use Skip instead.</p>'}
-    <div class="row"><button class="btn ghost" value="close">Cancel</button></div>`);
+  const fav = o => favKeys.has(o.t + ':' + nkey(o.n));
+  sheet(opts.length ? `<h2>Favourite</h2>
+    <div class="hide-opts">${opts.map((o, i) => `<button type="button" class="btn${fav(o) ? ' on' : ''}" data-f="${i}">${fav(o) ? '★ Remove' : '☆ Add'} ${o.t === 'a' ? 'artist' : 'label'} <b>${esc(o.n)}</b>${fav(o) ? ' from favourites' : ' to favourites'}</button>`).join('')}</div>
+    <p class="muted">Their records get a ★, and ★ Favourites in the filters shows only them. They also appear under Favourites in Dig, ready to dig on Discogs.</p>
+    <h2 class="sheet-h2">Never show me…</h2>
+    <div class="hide-opts">${opts.map((o, i) => `<button type="button" class="btn" data-h="${i}">${o.t === 'a' ? 'Anything by' : 'Anything on'} <b>${esc(o.n)}</b>${hiddenKeys.has(o.t + ':' + nkey(o.n)) ? ' <span class="muted">(already hidden)</span>' : ''}</button>`).join('')}</div>
+    <p class="muted">This covers the feed, the Bandcamp tab and search, including anything new that turns up later. Tap Hidden in the filters to bring them back.</p>
+    <div class="row"><button class="btn ghost" value="close">Cancel</button></div>`
+    : `<h2>Artists and labels</h2><p>There’s no artist or label name on this one to favourite or hide. Use Skip instead.</p><div class="row"><button class="btn ghost" value="close">Cancel</button></div>`);
   $('#sheetBody').querySelectorAll('[data-h]').forEach(b => b.onclick = () => { $('#sheet').close(); hideName(opts[+b.dataset.h]); });
+  $('#sheetBody').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { $('#sheet').close(); toggleFavName(opts[+b.dataset.f]); });
+}
+function toggleFavName(o) {
+  const k = o.t + ':' + nkey(o.n), was = favKeys.has(k);
+  if (was) favs = favs.filter(h => h.t + ':' + nkey(h.n) !== k);
+  else favs.push({ t: o.t, n: o.n, s: Date.now() });
+  store.set('favs', favs); rebuildHidden(); paintFavTags(); drawChips();
+  if (prefs.favs && was) apply();
+  toast(was ? `Removed ${o.n} from favourites` : `★ ${o.n} added to favourites`, { label: 'Undo', fn: () => toggleFavName(o) });
+}
+function paintFavTags() {
+  document.querySelectorAll('#feed .rel').forEach(li => {
+    const r = byKey.get(li.dataset.k), meta = li.querySelector('.meta');
+    if (!r || !meta) return;
+    const tag = meta.querySelector('.tag.fav'), on = isFavRec(r);
+    if (on && !tag) meta.insertAdjacentHTML(meta.textContent.trim() ? 'beforeend' : 'afterbegin', ' <span class="tag fav">★ Favourite</span>');
+    else if (!on && tag) tag.remove();
+  });
 }
 function hideName(o) {
   const k = o.t + ':' + nkey(o.n);
