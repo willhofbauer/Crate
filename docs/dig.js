@@ -421,6 +421,7 @@ async function openDig(id) {
   stopRun();
   const g = e.v;
   run = { id, dig: g, queue: [], next: null, exhausted: false, filling: null, front: null, hist: [], autos: 0, tick: 0 };
+  try { sessionStorage.setItem('dig.open', id); } catch { /* blocked */ }
   g.used = Date.now();
   g.cur = g.cur || { si: 0, pg: 1, ix: 0 };
   g.cur.ix = 0; // the page is gone through again from the top; anything already decided passes straight away
@@ -451,6 +452,7 @@ function stopRun() {
   if (!run) return;
   saveDig(true);
   run = null;
+  try { sessionStorage.removeItem('dig.open'); } catch { /* blocked */ }
   stopVideo();
   $('#run').hidden = true; $('#home').hidden = false;
   drawVerdict();
@@ -1230,7 +1232,7 @@ window.addEventListener('pagehide', () => { saveDig(true); flush(); });
 function syncLine() {
   if (!syncCode()) return 'Turn on Sync in the Crate tab and your digs, piles and favourites follow you between devices too.';
   if (syErr) return `Sync problem: ${syErr}`;
-  if (!syAt) return 'Syncing with the same code as the rest of Crate.';
+  if (!syAt) return 'Syncing with the same code as the rest of the app.';
   const m = Math.round((Date.now() - syAt) / 60000);
   return m < 1 ? 'Synced just now.' : `Synced ${m} min ago.`;
 }
@@ -1294,6 +1296,9 @@ async function init() {
   libLoad(); rebuildFavs(); recount(); drawCounts();
   $('#connect').hidden = !!token;
   showView(location.hash.slice(1) || 'dig');
+  let open = null;
+  try { open = sessionStorage.getItem('dig.open'); } catch { /* blocked */ }
+  if (open && view === 'dig' && token && D.digs[open] && D.digs[open].v) openDig(open); // back where you were after a refresh
   if (syncCode()) scheduleSync(300);
 }
 init();

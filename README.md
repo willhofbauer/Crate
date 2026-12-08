@@ -1,4 +1,6 @@
-# Crate
+# Will’s Diggly Digs
+
+(The code still lives in the `Crate` repository and at crate-wh.vercel.app; only the name in the app changed.)
 
 One scrolling feed of new records from Hard Wax, Honest Jon's, Decks.de, Yoyaku, Meditations, Rana Musica, Dubwise Vinyl, DNR Vinyl and your Bandcamp feed. Juno, Phonica, Boomkat and Sounds of the Universe turn away automatic requests, so the app links to them instead. Idle Hands is off because its website still shows stock from around 2022.
 

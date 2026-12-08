@@ -9,8 +9,8 @@
 <meta name="theme-color" content="#111110" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Crate">
-<title>Crate</title>
+<meta name="apple-mobile-web-app-title" content="Diggly Digs">
+<title>Will’s Diggly Digs</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -18,11 +18,12 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<script src="pastel.js"></script>
 </head>
 <body>
 <header class="top">
   <div class="bar">
-    <h1 class="brand">Crate</h1>
+    <h1 class="brand">Will’s Diggly Digs</h1>
     <nav class="tabs" role="tablist">
       <button class="tab on" data-view="feed" role="tab" aria-selected="true">Feed</button>
       <button class="tab" data-view="bandcamp" role="tab" aria-selected="false">Bandcamp</button>
@@ -86,5 +87,6 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <audio id="audio" preload="none"></audio>
 <script src="app.js"></script>
+<script src="ptr.js"></script>
 </body>
 </html>

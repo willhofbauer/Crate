@@ -273,14 +273,14 @@ function drawSyncNote() {
 }
 function syncSheet() {
   const backup = `<details class="bk"><summary>Back up or move by hand</summary>
-      <p class="muted">Copy this text somewhere safe, or paste it into Crate on another device and tap Restore.</p>
+      <p class="muted">Copy this text somewhere safe, or paste it into Diggly Digs on another device and tap Restore.</p>
       <textarea id="bk">${esc(JSON.stringify({ crate, skipped, hidden, v: 1 }))}</textarea>
       <div class="row"><button class="btn" type="button" id="bkCopy">Copy</button><button class="btn" type="button" id="bkRestore">Restore from text</button></div>
     </details>`;
   if (sync) {
     sheet(`<h2>Sync is on</h2>
       <p id="syncState" class="muted">${esc(syncAgo())}</p>
-      <p>Your crate, skips, hidden artists and what you've played stay the same on every device using this code. To add a device, open Crate there, tap <b>Sync</b> and enter:</p>
+      <p>Your crate, skips, hidden artists and what you've played stay the same on every device using this code. To add a device, open Diggly Digs there, tap <b>Sync</b> and enter:</p>
       <p class="sync-code" id="syncCode">${esc(fmtCode(sync.code))}</p>
       <div class="row"><button class="btn primary" type="button" id="syCopy">Copy code</button><button class="btn" type="button" id="syNow">Sync now</button></div>
       <p class="muted">Anyone with this code can see and change your crate, so keep it to yourself.</p>
