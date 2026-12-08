@@ -1099,7 +1099,7 @@ function browse(kind) {
 document.querySelectorAll('[data-browse]').forEach(b => { b.onclick = () => browse(b.dataset.browse); });
 
 /* Shuffle: a random style and year, sometimes a country or a format, checked with Discogs so it
-   always has enough records to be worth digging. It fills the form; Start digging takes it. */
+   never lands on an empty dig (small ones are welcome). It fills the form; Start digging takes it. */
 const NOT_MUSIC = /^(audiobook|comedy|dialogue|education|interview|monolog|poetry|political|public broadcast|radioplay|religious|speech|spoken word|technical|therapy|story|fairy tale|nursery rhymes|health-fitness|erotic)$/i;
 const SHUFFLE_COUNTRIES = ['UK', 'US', 'Germany', 'Netherlands', 'Italy', 'Belgium', 'France', 'Spain', 'Japan', 'Canada', 'Sweden', 'Australia', 'Jamaica', 'Brazil', 'South Africa', 'Nigeria', 'Ghana', 'Greece', 'Poland', 'Portugal', 'Finland', 'Denmark', 'Norway', 'Switzerland', 'Austria', 'Ireland', 'Russia', 'Yugoslavia', 'USSR', 'Lithuania', 'Hungary', 'Czechoslovakia', 'Mexico', 'Argentina', 'Colombia', 'Cuba', 'Turkey', 'India', 'Indonesia', 'Thailand', 'Israel', 'Egypt', 'New Zealand'];
 const pickOne = a => a[Math.floor(Math.random() * a.length)];
@@ -1119,14 +1119,14 @@ $('#shuffleBtn').onclick = async () => {
       if (Math.random() < 0.2) q.format = 'Vinyl';
       note.textContent = `Trying ${[q.style, q.year, q.country, q.format].filter(Boolean).join(' · ')}…`;
       const n = await count({ style: q.style, year: q.year, country: q.country, format: q.format });
-      if (n >= 25) {
+      if (n >= 1) {
         $('#fStyle').value = q.style; $('#fGenre').value = ''; $('#fY1').value = q.year; $('#fY2').value = q.year;
         $('#fCountry').value = q.country; $('#fFormat').value = q.format; $('#fLabel').value = ''; $('#fArtist').value = '';
-        note.textContent = `${q.style}, ${q.year}${q.country ? ', ' + q.country : ''}${q.format ? ', vinyl only' : ''}: ${fmtN(n)} releases on Discogs. Start digging, or shuffle again.`;
+        note.textContent = `${q.style}, ${q.year}${q.country ? ', ' + q.country : ''}${q.format ? ', vinyl only' : ''}: ${fmtN(n)} release${n === 1 ? '' : 's'} on Discogs. Start digging, or shuffle again.`;
         return;
       }
     }
-    note.textContent = 'Nothing worth digging came up that time. Shuffle again.';
+    note.textContent = 'Discogs had nothing for any of those. Shuffle again.';
   } catch (e) { note.textContent = e.message || 'Discogs didn’t answer. Try again.'; }
   finally { shuffling = false; btn.disabled = false; }
 };
