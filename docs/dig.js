@@ -74,7 +74,7 @@ function put(n, k, v) { D[n][k] = { m: Date.now(), v: v ?? null }; save(n); mark
 const val = (n, k) => (D[n][k] ? D[n][k].v : null);
 
 let token = ls.get('token', '');
-let prefs = Object.assign({ skip: true, master: true, start: '0', auto: true, libFirst: true, noComp: false, noMix: false, noRe: false }, ls.get('prefs', {}));
+let prefs = Object.assign({ skip: true, master: true, start: '0', auto: true, libFirst: true, noComp: false, noMix: false, noRe: false, noMajor: false }, ls.get('prefs', {}));
 /* Kinds of release you can leave out of every dig, from the toggles at the top of Dig.
    Discogs writes them into the format ("Vinyl, 12", Compilation"; "CD, Mixed"; label and artist
    pages shorten them: "Comp", "RE", "RP"). Left-out records are passed over, not binned. */
@@ -82,12 +82,40 @@ const KINDS = [
   { key: 'noComp', label: 'Compilations', words: ['compilation', 'comp'], various: true },
   { key: 'noMix', label: 'DJ mixes', words: ['mixed'] },
   { key: 'noRe', label: 'Reissues and represses', words: ['reissue', 're', 'repress', 'rp'] },
+  { key: 'noMajor', label: 'Major labels', words: [] },
 ];
-function leftOut(formats, artist) {
+/* Major labels: the big three and their best-known imprints by name straight away, and any
+   other label once Discogs shows it (or a parent label above it) has over 5,000 releases.
+   What Dig learns about each label is kept on this device, so each is only looked up once. */
+const MAJOR_LIMIT = 5000;
+const MAJOR_NAMES = new Set(['universal', 'universal music', 'universal music group', 'umg', 'sony', 'sony music', 'sony music entertainment', 'sony bmg', 'bmg', 'warner', 'warner music', 'warner bros records', 'warner records', 'wea', 'east west', 'eastwest', 'emi', 'emi records', 'columbia', 'atlantic', 'island', 'island records', 'polydor', 'mercury', 'virgin', 'virgin records', 'parlophone', 'capitol', 'capitol records', 'rca', 'rca records', 'epic', 'def jam', 'def jam recordings', 'interscope', 'geffen', 'elektra', 'arista', 'reprise', 'sire', 'motown', 'decca', 'london records', 'ffrr', 'a m', 'a m records', 'mca', 'mca records', 'jive', 'positiva', 'ministry of sound', 'chrysalis', 'fontana', 'philips', 'vertigo', 'deutsche grammophon', 'relentless records', 'big beat', 'rhino', 'legacy'].map(nkey));
+let labelInfo = ls.get('labels', {}); // id -> [releases, parentId, parentName]
+let labelT = 0;
+const saveLabels = () => { clearTimeout(labelT); labelT = setTimeout(() => ls.set('labels', labelInfo), 1000); };
+async function isMajorLabel(id, name, ctl, depth = 0) {
+  if (!id || GENERIC_LABEL.test(name || '')) return false;
+  if (MAJOR_NAMES.has(nkey(name))) return true;
+  let info = labelInfo[id];
+  if (!info) {
+    const g = (p, q) => dget(p, q || {}, ctl.lane, ctl.tag);
+    const [lab, rel] = await Promise.all([g(`/labels/${id}`), g(`/labels/${id}/releases`, { per_page: 1 })]);
+    const parent = lab && lab.parent_label;
+    info = [(rel && rel.pagination && rel.pagination.items) || 0, parent ? parent.id : 0, parent ? clean(parent.name) : ''];
+    labelInfo[id] = info; saveLabels();
+  }
+  if (info[0] > MAJOR_LIMIT) return true;
+  return depth < 3 && info[1] ? isMajorLabel(info[1], info[2], ctl, depth + 1) : false;
+}
+async function majorOf(labels, ctl) {
+  for (const l of labels || []) if (await isMajorLabel(l.id, l.n, ctl)) return l.n;
+  return '';
+}
+function leftOut(formats, artist, labels) {
   const on = KINDS.filter(k => prefs[k.key]);
   if (!on.length) return '';
   const toks = new Set(String(formats || '').toLowerCase().split(/\s*[,+;]\s*/).map(t => t.replace(/^\d+×\s*/, '').trim()).filter(Boolean));
   for (const k of on) {
+    if (k.key === 'noMajor') { if (String(labels || '').split(/\s*,\s*/).some(n => MAJOR_NAMES.has(nkey(n)))) return k.key; continue; }
     if (k.words.some(w => toks.has(w))) return k.key;
     if (k.various && VARIOUS.test(String(artist || '').trim())) return k.key;
   }
@@ -205,7 +233,10 @@ async function details(h, ctl) {
   const img = ((s.images || [])[0]) || (mas && (mas.images || [])[0]);
   const labels = [];
   for (const l of (rel && rel.labels) || []) if (!labels.some(x => x.id === l.id)) labels.push({ id: l.id, n: clean(l.name), cat: l.catno || '' });
+  let major;
+  if (prefs.noMajor) { try { major = await majorOf(labels, ctl); } catch { major = undefined; } }
   return {
+    major,
     ar: (s.artists || []).map(a => ({ id: a.id, n: clean(a.name), j: (a.join || '').trim() })),
     lb: labels, t: s.title || h.t, y: s.year || h.y || '', c: (rel && rel.country) || h.c || '',
     f: rel ? fmtFormats(rel.formats) : (h.f || ''), st: s.styles || h.st || [],
@@ -425,7 +456,7 @@ function prefetch() {
   let n = 0;
   for (const it of run.queue) {
     if (n >= 3) break;
-    if (!run.single && (isSeen(it.h) || leftOut(it.h.f, it.h.a))) continue;
+    if (!run.single && (isSeen(it.h) || leftOut(it.h.f, it.h.a, (it.h.lb || []).join(', ')))) continue;
     if (!it.det) { it.ctl = { lane: 'bg', tag: 'd' + (++tagN) }; it.det = details(it.h, it.ctl); it.det.catch(() => {}); }
     n++;
   }
@@ -496,7 +527,7 @@ async function advance() {
       }
       const it = r.queue[0];
       if (!r.single && isSeen(it.h)) { pass(); continue; }
-      if (!r.single && !it.stay && leftOut(it.h.f, it.h.a)) { r.left++; pass(); continue; }
+      if (!r.single && !it.stay && leftOut(it.h.f, it.h.a, (it.h.lb || []).join(', '))) { r.left++; pass(); continue; }
       fill().catch(() => {}); prefetch();
       if (!it.det) { it.ctl = { lane: 'now', tag: 'd' + (++tagN) }; it.det = details(it.h, it.ctl); }
       else if (it.ctl) { it.ctl.lane = 'now'; promote(it.ctl.tag); }
@@ -511,7 +542,14 @@ async function advance() {
       if (!det) { pass(); continue; }
       it.d = det;
       if (!r.single && isSeen(it.h)) { pass(); continue; }
-      if (!r.single && !it.stay && leftOut(det.f, det.ar.length ? artistLine(det.ar) : it.h.a)) { r.left++; pass(); continue; }
+      if (!r.single && !it.stay && leftOut(det.f, det.ar.length ? artistLine(det.ar) : it.h.a, det.lb.map(l => l.n).join(', '))) { r.left++; pass(); continue; }
+      if (!r.single && !it.stay && prefs.noMajor) {
+        if (det.major === undefined) {
+          try { det.major = await majorOf(det.lb, it.ctl || { lane: 'now', tag: '' }); } catch { det.major = ''; }
+          if (r !== run || r.tick !== tick) return;
+        }
+        if (det.major) { r.left++; pass(); continue; }
+      }
       if (!det.vids.length && prefs.skip && !r.single && !it.stay) { record(it, 'n'); r.autos++; pass(); continue; }
       r.front = it;
       showCard(it);
@@ -905,7 +943,11 @@ $('#skipBar').addEventListener('click', e => {
   prefs[k] = !prefs[k]; savePrefs(); drawSkips();
   const kind = KINDS.find(x => x.key === k);
   toast(prefs[k] ? `Leaving out ${kind.label.toLowerCase()} from now on` : `${kind.label} are back in`);
-  if (run && run.front && prefs[k] && leftOut(run.front.d.f, artistLine(run.front.d.ar))) { run.left++; pass(); advance(); }
+  if (run && run.front && prefs[k] && leftOut(run.front.d.f, artistLine(run.front.d.ar), run.front.d.lb.map(l => l.n).join(', '))) { run.left++; pass(); advance(); }
+  else if (run && run.front && k === 'noMajor' && prefs[k]) {
+    const f = run.front;
+    majorOf(f.d.lb, { lane: 'now', tag: '' }).then(m => { f.d.major = m; if (m && run && run.front === f) { run.left++; pass(); advance(); } }).catch(() => {});
+  }
 });
 drawSkips();
 
