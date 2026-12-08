@@ -1,6 +1,6 @@
 {
-  "name": "Crate",
-  "short_name": "Crate",
+  "name": "Will’s Diggly Digs",
+  "short_name": "Diggly Digs",
   "description": "New records from your shops and Bandcamp in one feed",
   "start_url": "./",
   "scope": "./",

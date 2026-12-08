@@ -1230,7 +1230,7 @@ window.addEventListener('pagehide', () => { saveDig(true); flush(); });
 function syncLine() {
   if (!syncCode()) return 'Turn on Sync in the Crate tab and your digs, piles and favourites follow you between devices too.';
   if (syErr) return `Sync problem: ${syErr}`;
-  if (!syAt) return 'Syncing with the same code as the rest of Crate.';
+  if (!syAt) return 'Syncing with the same code as the rest of the app.';
   const m = Math.round((Date.now() - syAt) / 60000);
   return m < 1 ? 'Synced just now.' : `Synced ${m} min ago.`;
 }
