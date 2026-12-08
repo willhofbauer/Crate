@@ -120,7 +120,6 @@ function searchLinks(r) {
   return [
     ['Bandcamp', `https://bandcamp.com/search?q=${q}&item_type=a`],
     ['7digital', `https://uk.7digital.com/search?q=${q}`],
-    ['Juno Download', `https://www.junodownload.com/search/?q%5Ball%5D%5B%5D=${q}`],
     ['Beatport', `https://www.beatport.com/search?q=${q}`],
     ['Discogs', `https://www.discogs.com/search/?q=${q}&type=release`],
   ];

@@ -224,7 +224,6 @@ function digitalLinks(a, t) {
   return [
     ['Bandcamp', `https://bandcamp.com/search?q=${q}&item_type=a`],
     ['7digital', `https://uk.7digital.com/search?q=${q}`],
-    ['Juno Download', `https://www.junodownload.com/search/?q%5Ball%5D%5B%5D=${q}`],
     ['Beatport', `https://www.beatport.com/search?q=${q}`],
     ['Qobuz', `https://www.qobuz.com/gb-en/search?q=${q}`],
   ];
@@ -1018,7 +1017,7 @@ $('#pile').addEventListener('click', e => {
 $('#copyPile').onclick = async () => {
   const items = pileItems();
   if (!items.length) { toast('Nothing to copy'); return; }
-  const head = pileTab === 'k' ? 'Records I kept while digging on Discogs. Please look for digital copies (Bandcamp, 7digital, Juno Download, Beatport, Qobuz):' : pileTab === 'l' ? 'Records I saved for later while digging on Discogs:' : 'Records I couldn’t hear while digging on Discogs:';
+  const head = pileTab === 'k' ? 'Records I kept while digging on Discogs. Please look for digital copies (Bandcamp, 7digital, Beatport, Qobuz):' : pileTab === 'l' ? 'Records I saved for later while digging on Discogs:' : 'Records I couldn’t hear while digging on Discogs:';
   const text = [head, '', ...items.map(({ r }) => `${r.a} – ${r.t} [${[r.l, r.cat, r.y].filter(Boolean).join(', ')}]${r.rid ? ' https://www.discogs.com/release/' + r.rid : r.u ? ' ' + r.u : ''}`)].join('\n');
   try { await navigator.clipboard.writeText(text); toast(`Copied ${fmtN(items.length)} records`); }
   catch { sheet(`<h2>Copy this list</h2><textarea readonly>${esc(text)}</textarea><div class="row"><button class="btn ghost" value="close">Close</button></div>`); }
