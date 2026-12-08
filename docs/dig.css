@@ -136,3 +136,5 @@ details.tl .d{margin-left:auto;color:var(--mute);font-variant-numeric:tabular-nu
 .empty-note{color:var(--mute);font-size:13.5px;padding:8px 4px}
 @media (max-width:400px){.tab{padding:7px 8px;font-size:13.5px}.brand{font-size:23px}}
 .pitem .pnote{grid-column:1/-1;margin:4px 0 0;padding:7px 10px;border-radius:9px;background:var(--chip);font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer}
+.skipbar{padding:10px 0 2px;align-items:center}
+.skip-lbl{flex:none;font-size:12.5px;font-weight:600;color:var(--mute);white-space:nowrap;align-self:center;margin-right:2px}

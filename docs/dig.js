@@ -74,7 +74,25 @@ function put(n, k, v) { D[n][k] = { m: Date.now(), v: v ?? null }; save(n); mark
 const val = (n, k) => (D[n][k] ? D[n][k].v : null);
 
 let token = ls.get('token', '');
-let prefs = Object.assign({ skip: true, master: true, start: '0', auto: true, libFirst: true }, ls.get('prefs', {}));
+let prefs = Object.assign({ skip: true, master: true, start: '0', auto: true, libFirst: true, noComp: false, noMix: false, noRe: false }, ls.get('prefs', {}));
+/* Kinds of release you can leave out of every dig, from the toggles at the top of Dig.
+   Discogs writes them into the format ("Vinyl, 12", Compilation"; "CD, Mixed"; label and artist
+   pages shorten them: "Comp", "RE", "RP"). Left-out records are passed over, not binned. */
+const KINDS = [
+  { key: 'noComp', label: 'Compilations', words: ['compilation', 'comp'], various: true },
+  { key: 'noMix', label: 'DJ mixes', words: ['mixed'] },
+  { key: 'noRe', label: 'Reissues and represses', words: ['reissue', 're', 'repress', 'rp'] },
+];
+function leftOut(formats, artist) {
+  const on = KINDS.filter(k => prefs[k.key]);
+  if (!on.length) return '';
+  const toks = new Set(String(formats || '').toLowerCase().split(/\s*[,+;]\s*/).map(t => t.replace(/^\d+×\s*/, '').trim()).filter(Boolean));
+  for (const k of on) {
+    if (k.words.some(w => toks.has(w))) return k.key;
+    if (k.various && VARIOUS.test(String(artist || '').trim())) return k.key;
+  }
+  return '';
+}
 const savePrefs = () => ls.set('prefs', prefs);
 
 /* ---------- Discogs ----------
@@ -407,7 +425,7 @@ function prefetch() {
   let n = 0;
   for (const it of run.queue) {
     if (n >= 3) break;
-    if (!run.single && isSeen(it.h)) continue;
+    if (!run.single && (isSeen(it.h) || leftOut(it.h.f, it.h.a))) continue;
     if (!it.det) { it.ctl = { lane: 'bg', tag: 'd' + (++tagN) }; it.det = details(it.h, it.ctl); it.det.catch(() => {}); }
     n++;
   }
@@ -425,7 +443,7 @@ async function openDig(id) {
   if (!e || !e.v) return;
   stopRun();
   const g = e.v;
-  run = { id, dig: g, queue: [], next: null, exhausted: false, filling: null, front: null, hist: [], autos: 0, tick: 0 };
+  run = { id, dig: g, queue: [], next: null, exhausted: false, filling: null, front: null, hist: [], autos: 0, left: 0, tick: 0 };
   try { sessionStorage.setItem('dig.open', id); } catch { /* blocked */ }
   g.used = Date.now();
   g.cur = g.cur || { si: 0, pg: 1, ix: 0 };
@@ -478,6 +496,7 @@ async function advance() {
       }
       const it = r.queue[0];
       if (!r.single && isSeen(it.h)) { pass(); continue; }
+      if (!r.single && !it.stay && leftOut(it.h.f, it.h.a)) { r.left++; pass(); continue; }
       fill().catch(() => {}); prefetch();
       if (!it.det) { it.ctl = { lane: 'now', tag: 'd' + (++tagN) }; it.det = details(it.h, it.ctl); }
       else if (it.ctl) { it.ctl.lane = 'now'; promote(it.ctl.tag); }
@@ -492,6 +511,7 @@ async function advance() {
       if (!det) { pass(); continue; }
       it.d = det;
       if (!r.single && isSeen(it.h)) { pass(); continue; }
+      if (!r.single && !it.stay && leftOut(det.f, det.ar.length ? artistLine(det.ar) : it.h.a)) { r.left++; pass(); continue; }
       if (!det.vids.length && prefs.skip && !r.single && !it.stay) { record(it, 'n'); r.autos++; pass(); continue; }
       r.front = it;
       showCard(it);
@@ -868,10 +888,26 @@ function drawRunMeta() {
   else if (g.total) bits.push(progressText(g));
   if (!run.single && g.kept) bits.push(`${fmtN(g.kept)} kept`);
   if (run.autos) bits.push(`${fmtN(run.autos)} with no videos set aside`);
+  if (run.left) bits.push(`${fmtN(run.left)} left out`);
   if (waitNote) bits.push(waitNote);
   $('#runMeta').textContent = bits.join(' · ');
 }
 $('#backBtn').onclick = () => { if (run && run.single) { backFromOne(); return; } stopRun(); showView('dig'); };
+
+/* ---------- the toggles at the top: leave kinds of release out ---------- */
+function drawSkips() {
+  $('#skipBar').innerHTML = '<span class="skip-lbl">Leave out</span>' + KINDS.map(k => `<button type="button" class="chip" data-skip="${k.key}" aria-pressed="${!!prefs[k.key]}">${esc(k.label)}</button>`).join('');
+}
+$('#skipBar').addEventListener('click', e => {
+  const b = e.target.closest('[data-skip]');
+  if (!b) return;
+  const k = b.dataset.skip;
+  prefs[k] = !prefs[k]; savePrefs(); drawSkips();
+  const kind = KINDS.find(x => x.key === k);
+  toast(prefs[k] ? `Leaving out ${kind.label.toLowerCase()} from now on` : `${kind.label} are back in`);
+  if (run && run.front && prefs[k] && leftOut(run.front.d.f, artistLine(run.front.d.ar))) { run.left++; pass(); advance(); }
+});
+drawSkips();
 
 /* ---------- home: new dig and your digs ---------- */
 $('#presets').innerHTML = PRESETS.map(s => `<button type="button" class="chip" data-s="${esc(s)}">${esc(s)}</button>`).join('');
