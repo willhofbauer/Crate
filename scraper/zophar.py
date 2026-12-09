@@ -28,13 +28,14 @@ SECTIONS = [
     ("windows", "computer"), ("x68000", "computer"), ("spectrum", "computer"),
 ]
 SLUG = re.compile(r"^[a-z0-9][a-z0-9\-]*$")
+VERSION = 2  # bump to make the next run re-read every section
 
 
 def parse_listing(html, section):
     """Games on one listing page, the page count, and the section's name."""
     soup = BeautifulSoup(html, "html.parser")
     games = []
-    for tr in soup.select("tr.regularrow"):
+    for tr in soup.select("tr.regularrow, tr.regularrow_image"):  # games with a cover use the second
         a = tr.select_one("td.name a[href]")
         if not a:
             continue
@@ -44,8 +45,10 @@ def parse_listing(html, section):
         alt = tr.select_one("td.name .alternative_names")
         year = clean(tr.select_one("td.year").get_text(" ")) if tr.select_one("td.year") else ""
         dev = clean(tr.select_one("td.developer").get_text(" ")) if tr.select_one("td.developer") else ""
+        img = tr.select_one("td.image img[src]")
+        cm = re.match(rf"^https://fi\.zophar\.net/soundcovers/{re.escape(section)}/thumbs_small/([^/?#\"']+)$", img["src"]) if img else None
         games.append([m.group(1), clean(a.get_text(" ")), clean(alt.get_text(" ")) if alt else "",
-                      int(year) if re.fullmatch(r"\d{4}", year) else 0, dev])
+                      int(year) if re.fullmatch(r"\d{4}", year) else 0, dev, cm.group(1) if cm else ""])
     pages = 1
     c = soup.select_one(".counter")
     if c:
@@ -93,7 +96,8 @@ def update(cfg, state, out_dir):
     z = state.setdefault("zophar", {})
     days = int(cfg.get("refresh_days", 7))
     last = z.get("at")
-    due = not last or (datetime.date.today() - datetime.date.fromisoformat(last)).days >= days or not os.path.exists(os.path.join(out_dir, "index.json"))
+    due = (not last or z.get("v") != VERSION or (datetime.date.today() - datetime.date.fromisoformat(last)).days >= days
+           or not os.path.exists(os.path.join(out_dir, "index.json")))
     todo = [x for x in SECTIONS if due or x[0] in z.get("retry", [])]
     if not todo:
         return
@@ -122,4 +126,5 @@ def update(cfg, state, out_dir):
         _write(os.path.join(out_dir, "index.json"), {"updated": datetime.date.today().isoformat(), "sections": out})
     if due:
         z["at"] = datetime.date.today().isoformat()
+        z["v"] = VERSION
     z["retry"] = failed
