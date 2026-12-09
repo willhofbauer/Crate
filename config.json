@@ -203,5 +203,10 @@
   "translate": {
     "enabled": true,
     "chars_per_run": 4500
+  },
+  "games": {
+    "_note": "The Games tab: every game on Zophar's Domain, by console. Lists refresh weekly; tracks are read when a game comes up.",
+    "enabled": true,
+    "refresh_days": 7
   }
 }

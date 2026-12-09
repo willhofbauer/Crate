@@ -8,15 +8,17 @@ import { get, put, BlobPreconditionFailedError } from '@vercel/blob';
 
 const CODE = /^[0-9A-HJKMNP-TV-Z]{16}$/;
 export const NAMES = ['seen', 'fav', 'digs', 'meta'];
+/* each part of the app syncs its own space (a separate file), so the Games tab doesn't download Dig's piles */
+const SPACES = { dig: { names: NAMES, dir: 'dig-sync' }, games: { names: ['gseen', 'gfav'], dir: 'games-sync' } };
 const MAX_IN = 4_000_000;
 
-export function merge(stored, changes) {
+export function merge(stored, changes, names = NAMES) {
   const doc = stored && typeof stored === 'object' ? stored : {};
   const out = { v: 1, seq: Number.isFinite(doc.seq) ? doc.seq : 0 };
-  for (const n of NAMES) out[n] = doc[n] && typeof doc[n] === 'object' && !Array.isArray(doc[n]) ? doc[n] : {};
+  for (const n of names) out[n] = doc[n] && typeof doc[n] === 'object' && !Array.isArray(doc[n]) ? doc[n] : {};
   const seq = out.seq + 1;
   let changed = false;
-  for (const n of NAMES) {
+  for (const n of names) {
     const side = changes && changes[n];
     if (!side || typeof side !== 'object' || Array.isArray(side)) continue;
     for (const k of Object.keys(side)) {
@@ -33,9 +35,9 @@ export function merge(stored, changes) {
   return { doc: out, changed };
 }
 
-export function after(doc, since) {
+export function after(doc, since, names = NAMES) {
   const res = {};
-  for (const n of NAMES) {
+  for (const n of names) {
     const m = {};
     for (const [k, e] of Object.entries((doc && doc[n]) || {})) if (e && e.s > since) m[k] = { m: e.m, v: e.v };
     res[n] = m;
@@ -52,7 +54,8 @@ export default async function handler(req, res) {
   if (!CODE.test(code)) return res.status(400).json({ error: 'That sync code isn’t right' });
   if (JSON.stringify(body.changes || {}).length > MAX_IN) return res.status(413).json({ error: 'Too much to sync at once' });
   const since = Number.isFinite(body.since) ? body.since : 0;
-  const path = `dig-sync/${createHash('sha256').update('dig-sync:' + code).digest('hex')}.json`;
+  const sp = SPACES[body.space] || SPACES.dig;
+  const path = `${sp.dir}/${createHash('sha256').update(sp.dir + ':' + code).digest('hex')}.json`;
   try {
     for (let attempt = 0; attempt < 4; attempt++) {
       let stored = null, etag = null;
@@ -61,7 +64,7 @@ export default async function handler(req, res) {
         try { stored = JSON.parse(await new Response(got.stream).text()); } catch { stored = null; }
         etag = got.blob.etag;
       }
-      const { doc, changed } = merge(stored, body.changes);
+      const { doc, changed } = merge(stored, body.changes, sp.names);
       if (changed) {
         try {
           await put(path, JSON.stringify(doc), {
@@ -73,7 +76,7 @@ export default async function handler(req, res) {
           throw e;
         }
       }
-      return res.status(200).json({ seq: doc.seq, changes: after(doc, since) });
+      return res.status(200).json({ seq: doc.seq, changes: after(doc, since, sp.names) });
     }
     return res.status(409).json({ error: 'Busy, try again' });
   } catch (e) {

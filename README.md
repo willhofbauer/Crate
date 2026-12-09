@@ -49,6 +49,15 @@ The **Dig** tab goes through everything Discogs has for a style and year (or a l
 - **Speed**: Discogs allows 60 lookups a minute and each record takes one or two, so Dig paces itself at about a record a second when you're binning quickly. When it's going fast it fetches the next few records ahead.
 - **YouTube** plays inside Dig as an embedded player. YouTube may show ads on some videos. On an iPhone you may need to tap the first video once before the rest play by themselves.
 
+## Games: every soundtrack on Zophar's Domain
+
+The **Games** tab goes through the game music on [Zophar's Domain](https://www.zophar.net/music), one game at a time, like Dig does for Discogs.
+
+- Pick consoles (and computers or arcade), years, a developer or words in the title, and an order (oldest first, newest first, A to Z or shuffled). *Random game* starts a shuffled run.
+- Each game shows its cover, console, release date, developer and publisher, and plays its tracks straight from Zophar, one after another. Keep, bin or save for later with the buttons or K, X, L; the heart on a track keeps just that track. Whatever you decide never comes back.
+- **Kept** holds Games, Tracks and Later, with links to Zophar (including its MP3 zip where there is one) and Copy list.
+- The lists of games come from Zophar's listing pages once a week in the nightly run (`scraper/zophar.py`, `docs/data/games/`). A game's tracks are read when it comes up (`docs/api/zophar.js`) and cached by Vercel for a month. Zophar doesn't list genres, so there's no genre filter.
+
 ## Changing what it collects
 
 Everything lives in `config.json`: which shops are on, which genre sections to read at Juno, Phonica and Hard Wax, and how long records stay in the feed (`keep_days`). Ask Claude to add a shop or a genre. Each shop has its own small reader in the `scraper/` folder.
