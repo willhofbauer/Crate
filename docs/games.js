@@ -58,7 +58,7 @@ async function loadSection(s) {
   const r = await fetch(`data/games/${encodeURIComponent(s)}.json`, { cache: 'no-cache' });
   if (!r.ok) throw new Error(`Couldn’t load ${secName(s)}`);
   const j = await r.json();
-  const games = (j.games || []).map(g => ({ s, g: g[0], t: g[1], alt: g[2] || '', y: g[3] || 0, dev: g[4] || '' }));
+  const games = (j.games || []).map(g => ({ s, g: g[0], t: g[1], alt: g[2] || '', y: g[3] || 0, dev: g[4] || '', th: g[5] ? `https://fi.zophar.net/soundcovers/${s}/thumbs_small/${encodeURIComponent(g[5])}` : '' }));
   lists.set(s, games);
   return games;
 }
@@ -225,7 +225,7 @@ function showCard(f) {
   const { x, det, err } = f;
   $('#runMsg').hidden = true; $('#stage').hidden = false; $('#home').hidden = true; $('#run').hidden = false;
   const info = (det && det.info) || {};
-  const cover = det && safe(det.cover);
+  const cover = (det && safe(det.cover)) || safe(x.th);
   $('#gCover').innerHTML = cover ? `<img src="${esc(cover)}" alt="">` : `<span>${esc(x.t)}</span>`;
   const q = encodeURIComponent(`${x.t} soundtrack`), zip = det && (det.zips || []).find(z => /mp3/i.test(z.label));
   const meta = [shortName(x.s), info['release date'] || (x.y || ''), x.dev || info.developer, info.publisher && info.publisher !== (x.dev || info.developer) ? info.publisher : ''].filter(Boolean);
@@ -322,7 +322,7 @@ if ('mediaSession' in navigator) {
 /* ---------- deciding ---------- */
 function snap(f) {
   const { x, det } = f, info = (det && det.info) || {};
-  return { s: x.s, g: x.g, t: x.t, alt: x.alt, y: x.y, dev: x.dev || info.developer || '', pub: info.publisher || '', c: shortName(x.s), cover: (det && safe(det.cover)) || '' };
+  return { s: x.s, g: x.g, t: x.t, alt: x.alt, y: x.y, dev: x.dev || info.developer || '', pub: info.publisher || '', c: shortName(x.s), cover: (det && safe(det.cover)) || safe(x.th) || '' };
 }
 function verdict(v) {
   const r = run;
