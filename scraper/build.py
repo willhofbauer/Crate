@@ -6,7 +6,7 @@ import os
 import sys
 import traceback
 
-from . import bandcamp, boomkat, decks, dnr, dubwise, hardwax, honestjons, idlehands, juno, meditations, phonica, rana, rubadub, translate, yoyaku
+from . import bandcamp, boomkat, decks, dnr, dubwise, hardwax, honestjons, idlehands, juno, meditations, phonica, rana, rubadub, translate, yoyaku, zophar
 from .common import ROOT, days_ago, genre_groups, log, release_key, today
 
 SOURCES = {
@@ -199,6 +199,11 @@ def main():
                 "follows": [{"name": f["name"], "label": f["label"], "url": f["url"]} for f in state.get("bc_follows", [])],
                 "browse": [{"name": v.get("name", k), "url": v["browse"]} for k, v in cfg.get("shops", {}).items()
                            if v.get("browse") and (not v.get("enabled", True) or "turns away" in status["shops"].get(k, {}).get("error", ""))], "releases": releases})
+    # the Games tab's lists of every game on Zophar's Domain, refreshed weekly
+    try:
+        zophar.update(cfg.get("games", {}), state, os.path.join(ROOT, "docs", "data", "games"))
+    except Exception:
+        log("games: " + traceback.format_exc(limit=2))
     save(STATE, state)
     log(f"wrote {len(releases)} releases to {FEED}")
     bad = [k for k, v in status["shops"].items() if not v.get("ok")]

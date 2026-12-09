@@ -145,3 +145,15 @@ details.tl .d{margin-left:auto;color:var(--mute);font-variant-numeric:tabular-nu
 .pick .chip{flex:none}
 #shuffleBtn svg{margin-right:2px}
 #shuffleNote{margin:8px 0 0}
+
+/* Games tab (games.html shares this stylesheet) */
+.chips.wrap{flex-wrap:wrap;overflow:visible;padding:0 0 4px}
+.lbl-sm{font-size:12.5px;font-weight:600;color:var(--mute);margin:10px 0 6px}
+.gcover{aspect-ratio:1/1;width:min(100%,220px);margin:4px auto 0;border-radius:12px;overflow:hidden;background:var(--chip);display:grid;place-items:center;text-align:center;padding:0}
+.gcover img{width:100%;height:100%;object-fit:contain;display:block;background:#000}
+.gcover span{font:800 22px/1.1 Archivo,sans-serif;font-stretch:80%;padding:20px;color:var(--mute)}
+.now-track{text-align:center;margin:2px 0 6px;min-height:1.2em;overflow-wrap:anywhere}
+.gtracks .trow{display:flex;align-items:center}
+.gtracks .trk{flex:1}
+.gtracks .trk .muted{font-size:12px}
+@media (min-width:900px){.gamespage .gcover{width:min(100%,340px)}}
