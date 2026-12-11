@@ -2,7 +2,7 @@
 
 (The code still lives in the `Crate` repository and at crate-wh.vercel.app; only the name in the app changed.)
 
-One scrolling feed of new records from Hard Wax, Honest Jon's, Decks.de, Yoyaku, Rana Musica, Dubwise Vinyl, Rubadub, DNR Vinyl and your Bandcamp feed. Meditations is switched off in `config.json`. Juno, Phonica, Boomkat and Sounds of the Universe turn away automatic requests, so the app links to them instead. Idle Hands is off because its website still shows stock from around 2022.
+One scrolling feed of new records from Hard Wax, Honest Jon's, Decks.de, Yoyaku, Rana Musica, Dubwise Vinyl, Rubadub, DNR Vinyl, One Eye Witness and your Bandcamp feed. Meditations is switched off in `config.json`. Juno, Phonica, Boomkat and Sounds of the Universe turn away automatic requests, so the app links to them instead. Idle Hands is off because its website still shows stock from around 2022.
 
 To try a new shop before adding it, run the *Check shop pages* workflow with its address, then *Try shops* with its name once it has a reader: neither saves anything. Tap a track to hear the shop's clip, save what you like to your crate, and buy from the crate shop by shop.
 

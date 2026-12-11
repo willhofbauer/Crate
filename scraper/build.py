@@ -6,16 +6,16 @@ import os
 import sys
 import traceback
 
-from . import bandcamp, boomkat, decks, dnr, dubwise, hardwax, honestjons, idlehands, juno, meditations, phonica, rana, rubadub, translate, yoyaku, zophar
+from . import bandcamp, boomkat, decks, dnr, dubwise, hardwax, honestjons, idlehands, juno, meditations, oneeyewitness, phonica, rana, rubadub, translate, yoyaku, zophar
 from .common import ROOT, days_ago, genre_groups, log, release_key, today
 
 SOURCES = {
     "hardwax": hardwax, "juno": juno, "phonica": phonica, "boomkat": boomkat, "dubwise": dubwise,
-    "idlehands": idlehands, "decks": decks, "honestjons": honestjons, "yoyaku": yoyaku, "meditations": meditations, "rubadub": rubadub, "rana": rana, "dnr": dnr,
+    "idlehands": idlehands, "decks": decks, "honestjons": honestjons, "yoyaku": yoyaku, "meditations": meditations, "rubadub": rubadub, "rana": rana, "dnr": dnr, "oneeyewitness": oneeyewitness,
     "bandcamp": bandcamp,
 }
 # when shops disagree on spelling, trust them in this order
-PRIORITY = ["hardwax", "honestjons", "idlehands", "rana", "phonica", "boomkat", "dubwise", "rubadub", "dnr", "yoyaku", "decks", "meditations", "bandcamp", "juno"]
+PRIORITY = ["hardwax", "honestjons", "idlehands", "rana", "phonica", "boomkat", "dubwise", "rubadub", "dnr", "oneeyewitness", "yoyaku", "decks", "meditations", "bandcamp", "juno"]
 FEED = os.path.join(ROOT, "docs", "data", "feed.json")
 STATE = os.path.join(ROOT, "data", "state.json")
 

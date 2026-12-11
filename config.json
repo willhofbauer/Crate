@@ -98,6 +98,15 @@
       "enabled": true,
       "pages": 3
     },
+    "oneeyewitness": {
+      "name": "One Eye Witness",
+      "enabled": true,
+      "pages": 2,
+      "preorders": true,
+      "preorder_pages": 1,
+      "page_lookups_per_run": 100,
+      "_note": "Amsterdam. Reads the New Releases list (newest first) and the exclusive pre-orders; each record's page is opened once for its styles."
+    },
     "juno": {
       "name": "Juno",
       "enabled": false,
