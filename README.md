@@ -2,7 +2,7 @@
 
 (The code still lives in the `Crate` repository and at crate-wh.vercel.app; only the name in the app changed.)
 
-One scrolling feed of new records from Hard Wax, Honest Jon's, Decks.de, Yoyaku, Rana Musica, Dubwise Vinyl, Rubadub, DNR Vinyl, One Eye Witness and your Bandcamp feed. Meditations is switched off in `config.json`. Juno, Phonica, Boomkat and Sounds of the Universe turn away automatic requests, so the app links to them instead. Idle Hands is off because its website still shows stock from around 2022.
+One scrolling feed of new records from Hard Wax, Honest Jon's, Decks.de, Yoyaku, Rana Musica, T.E.Q, Dubwise Vinyl, Rubadub, DNR Vinyl, One Eye Witness and your Bandcamp feed. Meditations is switched off in `config.json`. Juno, Phonica, Boomkat and Sounds of the Universe turn away automatic requests, so the app links to them instead. Idle Hands is off because its website still shows stock from around 2022.
 
 To try a new shop before adding it, run the *Check shop pages* workflow with its address, then *Try shops* with its name once it has a reader: neither saves anything. Tap a track to hear the shop's clip, save what you like to your crate, and buy from the crate shop by shop.
 
@@ -29,6 +29,7 @@ To try a new shop before adding it, run the *Check shop pages* workflow with its
 - **Feed**: newest first, mixed across shops. Tap a cover or a track to play the shop's clip. The player at the bottom moves through each record's tracks, then on to the next record. It also works from the lock screen. The skip-record button jumps straight to the next record.
 - **Filters**: *New since last visit*, *Unheard*, *Vinyl* or *Digital*, genres, and shops. Records a shop doesn't file by genre (Hard Wax's weekly list, for example) stay visible whichever genres you pick.
 - **Digital**: a record shows *Digital* when a shop sells it as a download or the morning run found it on Bandcamp. *Find digital* opens searches at Bandcamp, 7digital, Beatport and Discogs.
+- **T.E.Q** (Tokyo) has no sound clips on its website, so its records play when another shop has the same record, or through the Bandcamp player when the morning run finds a digital version. Otherwise tap through to the shop or use *Find digital*.
 - **Dubwise Vinyl** listings play through the YouTube videos the shop posts; **Bandcamp** listings play in Bandcamp's own player when the short clip has expired.
 - **Crate**: grouped by the shop you'll buy from. Change the shop with *Buy from…* when a record is in more than one place. *Copy list* gives you a text list with links. Paste it to Claude if you want help filling the baskets.
 

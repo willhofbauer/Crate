@@ -80,6 +80,15 @@
       "pages": 4,
       "limit": 150
     },
+    "teq": {
+      "name": "T.E.Q",
+      "enabled": true,
+      "pages": 2,
+      "limit": 150,
+      "preorders": true,
+      "page_lookups_per_run": 150,
+      "_note": "Tokyo, online only (teq-tokyo.com). Reads the newest records from the shop's product list, leaving out used records and goods; each record's page is opened once for its artist and styles. The shop has no sound clips, so its records play when another shop has the same record or Bandcamp has a digital version."
+    },
     "dubwise": {
       "name": "Dubwise Vinyl",
       "enabled": true,
