@@ -13,6 +13,8 @@ from .common import clean, days_ago, dump_debug, genre_groups, get, item, log, p
 BASE = "https://teq-tokyo.com"
 RECORD_TYPE = re.compile(r"レコード|LP|EP|12|10|7|vinyl|ヴァイナル|アナログ|cassette|カセット|CD", re.I)
 USED = re.compile(r"\bused\b|中古|ユーズド", re.I)
+# bags, slipmats and so on: tagged GOODS (a record bag's type, レコードバッグ, also says "record")
+GOODS = re.compile(r"^goods$|グッズ|バッグ|ポーチ|\bbags?\b|\bpouch\b", re.I)
 AUDIO_RE = re.compile(r"""https?:(?:\\?/){2}[^"'\s<>()]+?\.(?:mp3|m4a|ogg)(?:\?[^"'\s<>()]*)?""", re.I)
 YT_RE = re.compile(r"(?:youtube(?:-nocookie)?\.com/(?:embed/|watch\?v=)|youtu\.be/)([A-Za-z0-9_-]{11})")
 VARIOUS = {"その他", "va", "v.a.", "various", "various artists", "ヴァリアス", "オムニバス"}
@@ -143,9 +145,14 @@ def is_new_record(p):
     if isinstance(tags, str):
         tags = [t.strip() for t in tags.split(",")]
     ptype = clean(p.get("product_type"))
-    if USED.search(ptype) or any(USED.search(t) for t in tags):
+    if any(USED.search(t) or GOODS.search(t) for t in [ptype, *tags]):
         return False
     return not ptype or bool(RECORD_TYPE.search(ptype))
+
+
+def tidy_title(title):
+    """Some of the shop's titles end in a stray slash or two ("Future EP / /")."""
+    return re.sub(r"(?:\s*/)+\s*$", "", clean(title)) or clean(title)
 
 
 def parse(products):
@@ -168,7 +175,7 @@ def parse(products):
         handle = p.get("handle")
         out.append(item(
             "teq", p.get("id"),
-            title=clean(p.get("title")), label=clean(p.get("vendor")), url=f"{BASE}/products/{handle}",
+            title=tidy_title(p.get("title")), label=clean(p.get("vendor")), url=f"{BASE}/products/{handle}",
             cat=sku if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .\-_]{1,20}", sku or "") else "",
             cover=(images[0].get("src") if images else "") or "",
             blurb=clean(BeautifulSoup(p.get("body_html") or "", "html.parser").get_text(" ")),
@@ -190,6 +197,10 @@ def scrape(cfg, state):
         products += got
         if len(got) < 250:
             break
+    # goods kept by an earlier run leave the feed
+    for p in products:
+        if not is_new_record(p):
+            state.get("items", {}).pop(f"teq:{p.get('id')}", None)
     items = parse(products)
     items.sort(key=lambda i: i.pop("_published", ""), reverse=True)
     if not cfg.get("preorders", True):
