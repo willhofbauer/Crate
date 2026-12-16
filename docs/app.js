@@ -10,7 +10,8 @@ const SHOPS = {
   digital: { n: 'Bandcamp (digital)', c: '#2440ff' },
 };
 const CHANNELS = ['hardwax', 'idlehands', 'honestjons', 'decks', 'yoyaku', 'rana', 'teq', 'dubwise', 'rubadub', 'dnr', 'oneeyewitness', 'juno', 'phonica', 'boomkat', 'bandcamp'];
-const GENRES = { house: 'House', techno: 'Techno / electro', dub: 'Dub / reggae', bass: 'UKG / bass', leftfield: 'Leftfield / ambient' };
+const GENRES = { house: 'House', techno: 'Techno', electro: 'Electro', dub: 'Dub / reggae', bass: 'UKG / bass', leftfield: 'Leftfield / ambient' };
+const GENRE_KEYS = [...Object.keys(GENRES), 'other']; // other: the shop gave no genre, or one outside these
 const PAGE = 30;
 const ICON = {
   play: '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg>',
@@ -43,6 +44,9 @@ let now = null; // { k, ti }
 let mode = 'feed'; // feed | bandcamp
 prefs.off = Array.isArray(prefs.off) ? prefs.off : [];
 if (prefs.shops && prefs.shops.length) { prefs.off = Object.keys(SHOPS).filter(x => !prefs.shops.includes(x)); prefs.shops = []; store.set('prefs', prefs); }
+prefs.goff = Array.isArray(prefs.goff) ? prefs.goff : []; // genres filtered out
+// the old genre chips only worked as "show just these": carry that choice over
+if (prefs.genres && prefs.genres.length) { prefs.goff = Object.keys(GENRES).filter(g => !prefs.genres.includes(g) && !(g === 'electro' && prefs.genres.includes('techno'))); prefs.gmix = true; prefs.genres = []; store.set('prefs', prefs); }
 prefs.bc = Object.assign({ from: '', kind: '', pre: false, vinyl: false, tag: '' }, prefs.bc || {});
 
 /* ---------- helpers ---------- */
@@ -130,6 +134,26 @@ function fmtDate(iso) {
   const d = new Date(iso.replace(' UTC', 'Z').replace(' ', 'T'));
   return isNaN(d) ? iso : d.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
+/* Genres as the filter and the cards use them. The nightly run files electro, acid and anything from
+   Detroit under techno, so this splits electro out and drops techno where the shop's own styles
+   say something else (acid house, Detroit house). Hard Wax names the genre in its one-line blurb. */
+const HW_GENRES = {
+  house: /\b(House|Disco)\b/, techno: /\bTechno\b/, electro: /\bElectro\b/, dub: /\b(Dub|Reggae|Dancehall)\b/,
+  bass: /\b(Bass|Dubstep|D&B|Jungle|Grime|UK Funky|UK Garage|Juke|Footwork|Breakbeat)\b/, leftfield: /\b(Ambient|Drone|Experimental|Electronica|IDM|Jazz)\b/,
+};
+function genresOf(r) {
+  const g = new Set(r.tags || []), raw = r.raw || [];
+  const hw = r.offers.some(o => o.shop === 'hardwax') ? r.blurb || '' : '';
+  if (!g.size) for (const k in HW_GENRES) if (HW_GENRES[k].test(hw)) g.add(k);
+  const words = [...raw, hw].join(' | ');
+  if (/\btech[\s-]?house\b/i.test(words)) g.add('house');
+  if (g.has('techno')) {
+    if (/\belectro\b(?![\s-]*(house|pop))/i.test(words)) g.add('electro');
+    // five or more styles may have been cut short, so techno could be one of the missing ones
+    if (!/te(ch|k)no\b/i.test(words) && raw.length < 5 && g.size > 1) g.delete('techno');
+  }
+  return g.size ? GENRE_KEYS.filter(k => g.has(k)) : ['other'];
+}
 function searchLinks(r) {
   const q = encodeURIComponent(`${r.artist} ${r.title}`.trim());
   return [
@@ -150,7 +174,7 @@ async function load() {
     feed = { releases: [], status: null };
   }
   all = mix(feed.releases || []);
-  all.forEach((r, i) => { r.i = i; byKey.set(r.k, r); });
+  all.forEach((r, i) => { r.i = i; r.g = genresOf(r); byKey.set(r.k, r); });
   // keep crate snapshots fresh while the record is still in the feed
   let changed = false;
   for (const k in crate) { const r = byKey.get(baseKey(k)); if (r) { crate[k].r = snap(r); changed = true; } }
@@ -345,16 +369,15 @@ function drawChips() {
   c.push('<span class="chip-sep"></span>');
   c.push(chip('fmt:vinyl', 'Vinyl', prefs.fmt === 'vinyl'));
   c.push(chip('fmt:digital', 'Digital', prefs.fmt === 'digital'));
-  c.push('<span class="chip-sep"></span>');
-  for (const g in GENRES) c.push(chip('genre:' + g, GENRES[g], prefs.genres.includes(g)));
   if (favs.length || prefs.favs) c.push('<span class="chip-sep"></span>', chip('favs', `★ Favourites (${favs.length})`, prefs.favs));
   if (hidden.length) c.push('<span class="chip-sep"></span>', `<button class="chip" data-chip="hidden">Hidden (${hidden.length})</button>`);
   $('#chipRow').innerHTML = c.join('');
+  drawGenres();
   drawChannels(order);
 }
 function bcReleases() { return all.filter(r => r.bc); }
 function drawBcChips() {
-  $('#chanRow').hidden = true;
+  $('#chanRow').hidden = $('#genreRow').hidden = true;
   const rs = bcReleases();
   const counts = new Map();
   rs.forEach(r => counts.set(r.bc.from, (counts.get(r.bc.from) || 0) + 1));
@@ -447,19 +470,80 @@ $('#chipRow').addEventListener('click', e => {
   else if (kind === 'fresh') prefs.fresh = !prefs.fresh;
   else if (kind === 'unheard') prefs.unheard = !prefs.unheard;
   else if (kind === 'fmt') prefs.fmt = prefs.fmt === val ? '' : val;
-  else if (kind === 'genre') prefs.genres = toggle(prefs.genres, val);
   store.set('prefs', prefs); drawChips(); apply(); window.scrollTo({ top: 0 });
 });
 const toggle = (arr, v) => arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v];
 
-/* shop row: everything on by default; tap a shop to drop it, hold one to show only that shop */
+/* Genre and shop rows: everything on by default; tap one to drop it, hold one to show only that. */
+function holdable(row, attr, onHold) {
+  let timer = 0, held = false;
+  row.addEventListener('pointerdown', e => {
+    const b = e.target.closest(`[data-${attr}]`); held = false; clearTimeout(timer);
+    if (!b || b.dataset[attr] === 'all' || b.dataset[attr] === 'mix') return;
+    timer = setTimeout(() => { held = true; onHold(b.dataset[attr]); if (navigator.vibrate) navigator.vibrate(12); }, 550);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => row.addEventListener(ev, () => clearTimeout(timer)));
+  row.addEventListener('contextmenu', e => { if (e.target.closest(`[data-${attr}]`)) e.preventDefault(); });
+  return () => { const was = held; held = false; return was; }; // true when a click is just the end of a hold
+}
+
+/* Genres. Many records carry more than one, so dropping Techno also drops House / Techno and Dub /
+   Techno records unless crossovers are kept (prefs.gmix). "Only Dub" starts with crossovers kept. */
+const genreName = g => GENRES[g] || 'Other';
+const isCrossover = r => r.g.some(g => prefs.goff.includes(g)) && r.g.some(g => !prefs.goff.includes(g));
+const genreOut = r => r.g.some(g => prefs.goff.includes(g)) && !(prefs.gmix && isCrossover(r));
+function drawGenres() {
+  const row = $('#genreRow'), counts = {};
+  all.forEach(r => r.g.forEach(g => { counts[g] = (counts[g] || 0) + 1; }));
+  const order = GENRE_KEYS.filter(g => counts[g] || prefs.goff.includes(g));
+  row.hidden = order.length < 2;
+  const mixed = prefs.goff.length ? all.filter(isCrossover).length : 0;
+  row.innerHTML = `<button class="chip" data-genre="all" aria-pressed="${!prefs.goff.length}">All genres</button>` +
+    order.map(g => { const on = !prefs.goff.includes(g);
+      return `<button class="chip shopc" data-genre="${g}" aria-pressed="${on}" aria-label="${esc(genreName(g))}, ${on ? 'showing' : 'filtered out'}">${esc(genreName(g))}<span class="n">${counts[g] || 0}</span></button>`; }).join('') +
+    (mixed ? `<span class="chip-sep"></span><button class="chip shopc" data-genre="mix" aria-pressed="${!!prefs.gmix}" aria-label="Crossovers with the genres you dropped, ${prefs.gmix ? 'showing' : 'filtered out'}">Crossovers<span class="n">${mixed}</span></button>` : '');
+}
+function setGenres(off, mix) {
+  prefs.goff = off; prefs.gmix = off.length ? !!mix : false;
+  store.set('prefs', prefs); drawChips(); applyInPlace();
+}
+const genreRow = $('#genreRow');
+const genreHeld = holdable(genreRow, 'genre', only => {
+  setGenres(GENRE_KEYS.filter(g => g !== only), true);
+  toast(`Only ${genreName(only)}`, { label: 'Show all', fn: () => setGenres([]) });
+});
+genreRow.addEventListener('click', e => {
+  const b = e.target.closest('[data-genre]'); if (!b || genreHeld()) return;
+  const g = b.dataset.genre;
+  if (g === 'all') { setGenres([]); return; }
+  if (g === 'mix') { setGenres(prefs.goff, !prefs.gmix); return; }
+  const off = toggle(prefs.goff, g);
+  if (![...genreRow.querySelectorAll('.shopc')].some(x => x.dataset.genre !== 'mix' && !off.includes(x.dataset.genre))) { toast('Keep at least one genre on, or tap All genres'); return; }
+  setGenres(off, prefs.gmix);
+  const mixed = off.includes(g) && !prefs.gmix ? all.filter(isCrossover).length : 0;
+  if (mixed) toast(`${genreName(g)} out, crossovers too`, { label: 'Keep crossovers', fn: () => setGenres(prefs.goff, true) });
+});
+/* Re-filter without losing your place: carry on from the record at the top of the screen, or the next one left. */
+function applyInPlace() {
+  const under = $('.top').getBoundingClientRect().bottom;
+  const li = window.scrollY > 200 && [...document.querySelectorAll('#feed .rel')].find(x => x.getBoundingClientRect().bottom > under + 40);
+  const at = li && byKey.get(li.dataset.k), was = li ? li.getBoundingClientRect().top : 0;
+  apply();
+  if (!at || !list.length) { window.scrollTo({ top: 0 }); return; }
+  let i = list.findIndex(r => r.i >= at.i);
+  if (i < 0) i = list.length - 1;
+  while (rendered <= i) renderMore();
+  const to = $('#feed').children[i].getBoundingClientRect().top;
+  window.scrollBy(0, to - (list[i] === at ? was : under + 10));
+}
+
 function drawChannels(order) {
   const row = $('#chanRow');
   row.hidden = order.length < 2;
   const counts = {};
   all.forEach(r => new Set(r.offers.map(o => o.shop)).forEach(s => { counts[s] = (counts[s] || 0) + 1; }));
   const offIn = prefs.off.filter(s => order.includes(s));
-  row.innerHTML = `<button class="chip" data-chan="all" aria-pressed="${offIn.length ? 'false' : 'true'}">All</button>` +
+  row.innerHTML = `<button class="chip" data-chan="all" aria-pressed="${offIn.length ? 'false' : 'true'}">All shops</button>` +
     order.map(s => { const on = !prefs.off.includes(s);
       return `<button class="chip shopc" data-chan="${esc(s)}" aria-pressed="${on}" aria-label="${esc(shopName(s))}, ${on ? 'showing' : 'hidden'}">${dot(s)}${esc(shopName(s))}<span class="n">${counts[s] || 0}</span></button>`; }).join('');
 }
@@ -467,26 +551,16 @@ function setChannels(off) {
   prefs.off = off; store.set('prefs', prefs); drawChips(); apply(); window.scrollTo({ top: 0 });
 }
 const chanRow = $('#chanRow');
-let holdTimer = 0, held = false;
-chanRow.addEventListener('pointerdown', e => {
-  const b = e.target.closest('[data-chan]'); held = false; clearTimeout(holdTimer);
-  if (!b || b.dataset.chan === 'all') return;
-  holdTimer = setTimeout(() => {
-    held = true; const only = b.dataset.chan;
-    setChannels(CHANNELS.filter(x => x !== only).concat(Object.keys(SHOPS).filter(x => !CHANNELS.includes(x) && x !== only)));
-    if (navigator.vibrate) navigator.vibrate(12);
-    toast(`Only ${shopName(only)}`, { label: 'Show all', fn: () => setChannels([]) });
-  }, 550);
+const chanHeld = holdable(chanRow, 'chan', only => {
+  setChannels(CHANNELS.filter(x => x !== only).concat(Object.keys(SHOPS).filter(x => !CHANNELS.includes(x) && x !== only)));
+  toast(`Only ${shopName(only)}`, { label: 'Show all', fn: () => setChannels([]) });
 });
-['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => chanRow.addEventListener(ev, () => clearTimeout(holdTimer)));
-chanRow.addEventListener('contextmenu', e => { if (e.target.closest('[data-chan]')) e.preventDefault(); });
 chanRow.addEventListener('click', e => {
-  const b = e.target.closest('[data-chan]'); if (!b) return;
-  if (held) { held = false; return; }
+  const b = e.target.closest('[data-chan]'); if (!b || chanHeld()) return;
   const s = b.dataset.chan;
   if (s === 'all') { setChannels([]); return; }
   const shown = [...chanRow.querySelectorAll('.shopc')].map(x => x.dataset.chan).filter(x => !prefs.off.includes(x));
-  if (shown.length === 1 && shown[0] === s) { toast('Keep at least one shop on, or tap All'); return; }
+  if (shown.length === 1 && shown[0] === s) { toast('Keep at least one shop on, or tap All shops'); return; }
   setChannels(toggle(prefs.off, s));
 });
 let qTimer;
@@ -498,7 +572,7 @@ function passes(r) {
   if (prefs.off.length && !r.offers.some(o => !prefs.off.includes(o.shop))) return false;
   if (prefs.fmt === 'vinyl' && !hasVinyl(r)) return false;
   if (prefs.fmt === 'digital' && !hasDigital(r)) return false;
-  if (prefs.genres.length && r.tags.length && !r.tags.some(t => prefs.genres.includes(t))) return false;
+  if (prefs.goff.length && genreOut(r)) return false;
   if (prefs.fresh && !(r.first > (visits.previous || ''))) return false;
   if (prefs.unheard && heard[r.k]) return false;
   if (query) {
@@ -569,7 +643,7 @@ function card(r) {
     isFavRec(r) ? '<span class="tag fav">★ Favourite</span>' : '',
     isNew ? '<span class="tag new">New</span>' : '',
     hasDigital(r) ? '<span class="tag dig">Digital</span>' : '',
-    ...(r.tags || []).map(t => `<span class="tag">${esc(GENRES[t] || t)}</span>`),
+    ...r.g.filter(g => g !== 'other').map(g => `<span class="tag">${esc(genreName(g))}</span>`),
   ].join(' ');
   const meta = [r.label, r.cat].filter(Boolean).map(esc).join(' · ');
   const listen = [];

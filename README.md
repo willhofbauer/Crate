@@ -27,7 +27,8 @@ To try a new shop before adding it, run the *Check shop pages* workflow with its
 ## Using it
 
 - **Feed**: newest first, mixed across shops. Tap a cover or a track to play the shop's clip. The player at the bottom moves through each record's tracks, then on to the next record. It also works from the lock screen. The skip-record button jumps straight to the next record.
-- **Filters**: *New since last visit*, *Unheard*, *Vinyl* or *Digital*, genres, and shops. Records a shop doesn't file by genre (Hard Wax's weekly list, for example) stay visible whichever genres you pick.
+- **Filters**: *New since last visit*, *Unheard*, *Vinyl* or *Digital*, then a row of genres and a row of shops. Everything is on to start with: tap a genre or shop to drop it, tap again to bring it back, or hold it to see only that one. Changing genres keeps your place in the feed.
+- **Crossovers**: many records carry more than one genre, so dropping *Techno* also drops House / Techno and dub techno. *Crossovers*, at the end of the genre row, brings those back. *Other* holds records whose shop gives no genre, or one outside the list (soul, hip hop, world).
 - **Digital**: a record shows *Digital* when a shop sells it as a download or the morning run found it on Bandcamp. *Find digital* opens searches at Bandcamp, 7digital, Beatport and Discogs.
 - **T.E.Q** (Tokyo) has no sound clips on its website, so its records play when another shop has the same record, or through the Bandcamp player when the morning run finds a digital version. Otherwise tap through to the shop or use *Find digital*.
 - **Dubwise Vinyl** listings play through the YouTube videos the shop posts; **Bandcamp** listings play in Bandcamp's own player when the short clip has expired.
