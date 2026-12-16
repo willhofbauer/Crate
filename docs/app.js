@@ -487,7 +487,7 @@ function holdable(row, attr, onHold) {
   return () => { const was = held; held = false; return was; }; // true when a click is just the end of a hold
 }
 
-/* Genres. Most records carry more than one, so dropping Techno also drops House / Techno and Dub /
+/* Genres. Many records carry more than one, so dropping Techno also drops House / Techno and Dub /
    Techno records unless crossovers are kept (prefs.gmix). "Only Dub" starts with crossovers kept. */
 const genreName = g => GENRES[g] || 'Other';
 const isCrossover = r => r.g.some(g => prefs.goff.includes(g)) && r.g.some(g => !prefs.goff.includes(g));
