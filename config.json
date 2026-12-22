@@ -25,7 +25,8 @@
       "pages": [
         "/"
       ],
-      "_note": "Idle Hands' website still shows stock from around 2022 and its clip files are gone, so it is off. Turn back on if the site starts listing new stock again."
+      "browse": "https://idle-hands.common-ground.io/collection/1/new-release?sort=available&order=-1",
+      "_note": "Idle Hands moved to idle-hands.common-ground.io, whose robots.txt asks all automated readers to stay out, so it is off. The app links to its new releases instead. scraper/idlehands.py reads the old site (stale since 2022), so it needs rewriting before turning this on."
     },
     "honestjons": {
       "name": "Honest Jon's",
