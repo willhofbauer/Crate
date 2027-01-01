@@ -34,6 +34,11 @@ export function merge(stored, incoming, now = Date.now()) {
   return out;
 }
 
+/* is there anything in the merged version that isn't stored yet? (dropping old entries can wait) */
+function same(stored, merged) {
+  return NAMES.every(n => { const a = cleanSide(stored, n); return Object.entries(merged[n]).every(([k, e]) => a[k] && a[k].m === e.m); });
+}
+
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST' });
@@ -55,6 +60,7 @@ export default async function handler(req, res) {
       }
       const merged = merge(stored, body.doc);
       const text = JSON.stringify(merged);
+      if (body.save === false) return res.status(200).json({ doc: merged, changed: false, pending: !same(stored, merged) }); // just looking: an upload counts towards Vercel's free allowance
       if (text === storedText) return res.status(200).json({ doc: merged, changed: false });
       try {
         await put(path, text, {
@@ -72,6 +78,9 @@ export default async function handler(req, res) {
     const msg = String(e?.message || e);
     if (/credentials|BLOB_READ_WRITE_TOKEN|BLOB_STORE_ID|store.*not found/i.test(msg)) {
       return res.status(503).json({ error: 'Sync storage isn’t connected yet', setup: true });
+    }
+    if (/suspended|limit|quota|too many|\b(402|403|429)\b/i.test(`${e?.name} ${msg}`)) {
+      return res.status(503).json({ error: 'Sync is paused, most likely because Vercel’s free allowance is used up. Everything is still saved on this device', paused: true });
     }
     console.error(e);
     return res.status(500).json({ error: 'Sync failed on the server' });

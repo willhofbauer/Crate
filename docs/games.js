@@ -441,18 +441,29 @@ $('#copyPile').onclick = async () => {
 const syncCode = () => { try { const s = JSON.parse(localStorage.getItem('crate.sync') || 'null'); return s && s.code ? s.code : ''; } catch { return ''; } };
 let sy = ls.get('sync', { code: '', since: 0, dirty: {} });
 let syBusy = false, syAgain = false, syTimer = 0;
-function markDirty(n, k) { if (!syncCode()) return; (sy.dirty[n] ||= {})[k] = 1; ls.set('sync', sy); scheduleSync(); }
-function scheduleSync(ms = 4000) { if (!syncCode()) return; clearTimeout(syTimer); syTimer = setTimeout(runSync, ms); }
-async function runSync() {
+function markDirty(n, k) { if (!syncCode()) return; (sy.dirty[n] ||= {})[k] = 1; ls.set('sync', sy); uploadLater(); }
+function scheduleSync(ms = 4000) { if (!syncCode()) return; clearTimeout(syTimer); syTimer = setTimeout(() => runSync('open'), ms); }
+/* decisions are uploaded in batches, to stay inside Vercel's free allowance: see syncgate.js */
+let upTimer = 0;
+const isDirty = () => NAMES.some(n => Object.keys(sy.dirty[n] || {}).length);
+function uploadLater() { if (!upTimer) upTimer = setTimeout(() => { upTimer = 0; runSync('timer'); }, SyncGate.EVERY); }
+async function runSync(why = 'open') {
   const code = syncCode();
   if (!code) return;
-  if (syBusy) { syAgain = true; return; }
+  if (syBusy) { if (why !== 'leave' && syAgain !== 'now') syAgain = why; return; }
+  if (sy.code !== code) why = 'now';
+  const upload = SyncGate.may('games', why);
+  if (why === 'leave' && !(upload && isDirty())) return;
   syBusy = true;
   if (sy.code !== code) { sy = { code, since: 0, dirty: {} }; NAMES.forEach(n => { sy.dirty[n] = {}; Object.keys(D[n]).forEach(k => { sy.dirty[n][k] = 1; }); }); }
   const changes = {}, sent = {};
-  NAMES.forEach(n => { for (const k in (sy.dirty[n] || {})) { const e = D[n][k]; if (!e) { delete sy.dirty[n][k]; continue; } (changes[n] ||= {})[k] = { m: e.m, v: e.v }; (sent[n] ||= {})[k] = e.m; } });
+  if (upload) NAMES.forEach(n => { for (const k in (sy.dirty[n] || {})) { const e = D[n][k]; if (!e) { delete sy.dirty[n][k]; continue; } (changes[n] ||= {})[k] = { m: e.m, v: e.v }; (sent[n] ||= {})[k] = e.m; } });
+  const body = JSON.stringify({ code, space: 'games', since: sy.since || 0, changes });
+  const uploading = upload && Object.keys(changes).length > 0;
+  if (uploading) SyncGate.tried('games');
+  else if (isDirty()) uploadLater();
   try {
-    const res = await fetch('api/digsync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, space: 'games', since: sy.since || 0, changes }) });
+    const res = await fetch('api/digsync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: why === 'leave' && new Blob([body]).size < 60000 });
     const j = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(j.error || `The server answered ${res.status}`);
     for (const n in sent) for (const k in sent[n]) if (D[n][k] && D[n][k].m === sent[n][k]) delete sy.dirty[n][k];
@@ -461,9 +472,9 @@ async function runSync() {
     sy.since = j.seq || sy.since;
     if (touched) { recount(); if (view === 'games' && !run) drawSummary(); }
   } catch { /* try again later */ }
-  finally { ls.set('sync', sy); syBusy = false; if (syAgain) { syAgain = false; scheduleSync(500); } }
+  finally { ls.set('sync', sy); syBusy = false; if (isDirty()) uploadLater(); if (syAgain) { const w = syAgain; syAgain = false; setTimeout(() => runSync(w), 500); } }
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleSync(300); else flush(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleSync(300); else { flush(); runSync('leave'); } });
 window.addEventListener('pagehide', flush);
 
 /* ---------- sheet, toast, views ---------- */
