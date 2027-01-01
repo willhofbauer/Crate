@@ -84,6 +84,9 @@ export default async function handler(req, res) {
     if (/credentials|BLOB_READ_WRITE_TOKEN|BLOB_STORE_ID|store.*not found/i.test(msg)) {
       return res.status(503).json({ error: 'Sync storage isn’t connected yet', setup: true });
     }
+    if (/suspended|limit|quota|too many|\b(402|403|429)\b/i.test(`${e?.name} ${msg}`)) {
+      return res.status(503).json({ error: 'Sync is paused, most likely because Vercel’s free allowance is used up. Everything is still saved on this device', paused: true });
+    }
     console.error(e);
     return res.status(500).json({ error: 'Sync failed on the server' });
   }

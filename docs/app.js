@@ -204,8 +204,8 @@ function snap(r) {
 
 /* ---------- sync between devices ----------
    Every change to the crate, skips, hidden names and what you've heard is timed. On open, on
-   coming back to the app and a moment after a change, the app swaps everything with the server
-   (api/sync), which keeps the newest version of each item. */
+   coming back to the app, the app fetches what other devices changed (api/sync keeps the newest
+   version of each item). Its own changes are uploaded in batches: see syncgate.js. */
 const SYNC_NAMES = ['crate', 'skipped', 'hidden', 'heard', 'favs'];
 const SYNC_ABC = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 let sync = store.get('sync', null);  // { code, at, err, log: { name: { key: changedAt } }, shadow: { name: { key: fingerprint } } }
@@ -226,8 +226,10 @@ function noteChanges(n, first) {
 const saveSync = () => rawSet('sync', sync);
 store.set = (k, v) => {
   rawSet(k, v);
-  if (sync && SYNC_NAMES.includes(k) && noteChanges(k)) { saveSync(); if (k !== 'heard') scheduleSync(); }
+  if (sync && SYNC_NAMES.includes(k) && noteChanges(k)) { saveSync(); if (k !== 'heard') uploadLater(); }
 };
+/* anything changed here since the last upload? (what you've heard only goes along with the rest) */
+const uploadPending = () => SYNC_NAMES.some(n => n !== 'heard' && Object.values(sync.log[n] || {}).some(m => m > (sync.up || 0)));
 function syncDoc() {
   const doc = { v: 1 };
   for (const n of SYNC_NAMES) {
@@ -265,34 +267,53 @@ function takeDoc(doc, startedAt) {
   }
 }
 let syncBusy = false, syncAgain = false, syncTimer = 0;
-function scheduleSync(ms = 2500) { if (!sync) return; clearTimeout(syncTimer); syncTimer = setTimeout(runSync, ms); }
-async function runSync() {
+function scheduleSync(ms = 2500) { if (!sync) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => runSync('open'), ms); }
+let uploadTimer = 0;
+function uploadLater() { if (sync && !uploadTimer) uploadTimer = setTimeout(() => { uploadTimer = 0; runSync('timer'); }, SyncGate.EVERY); }
+async function runSync(why = 'open') {
   if (!sync) return;
-  if (syncBusy) { syncAgain = true; return; }
+  if (syncBusy) { if (why !== 'leave' && syncAgain !== 'now') syncAgain = why; return; }
+  const upload = SyncGate.may('crate', why);
+  if (!upload && why === 'leave') return;
   syncBusy = true;
   const startedAt = Date.now();
   SYNC_NAMES.forEach(n => noteChanges(n));
   try {
-    const res = await fetch('api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: sync.code, doc: syncDoc() }) });
-    const j = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(j.error || `The server answered ${res.status}`);
-    if (sync) { takeDoc(j.doc, startedAt); sync.at = Date.now(); sync.err = ''; }
+    // without save, the server only answers with the merged version; "pending" says we hold something it doesn't
+    const send = async save => {
+      const body = JSON.stringify({ code: sync.code, doc: syncDoc(), save });
+      const res = await fetch('api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: why === 'leave' && new Blob([body]).size < 60000 });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || `The server answered ${res.status}`);
+      return j;
+    };
+    let j = null, at = Date.now();
+    if (why === 'now' || (upload && why !== 'open')) {
+      if (why === 'now' || uploadPending()) { SyncGate.tried('crate'); j = await send(true); }
+    } else {
+      j = await send(false);
+      if (j.pending && upload && sync) { SyncGate.tried('crate'); at = Date.now(); j = await send(true); }
+    }
+    if (sync && j && !j.pending) sync.up = at; // the server has everything we had at that moment
+    if (j && j.pending) uploadLater();
+    if (sync && j) { takeDoc(j.doc, startedAt); sync.at = Date.now(); sync.err = ''; }
   } catch (e) {
     if (sync) sync.err = e instanceof TypeError ? 'No connection' : String(e.message || e);
+    if (sync && uploadPending()) uploadLater();
   } finally {
     if (sync) saveSync();
     syncBusy = false; drawSyncNote();
-    if (syncAgain) { syncAgain = false; scheduleSync(400); }
+    if (syncAgain) { const w = syncAgain; syncAgain = false; setTimeout(() => runSync(w), 400); }
   }
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleSync(300); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleSync(300); else runSync('leave'); });
 const fmtCode = c => c.match(/.{1,4}/g).join('-');
 const readCode = t => String(t || '').toUpperCase().replace(/O/g, '0').replace(/[IL]/g, '1').replace(/[^0-9A-Z]/g, '');
 function newCode() { const b = crypto.getRandomValues(new Uint8Array(16)); return [...b].map(x => SYNC_ABC[x % 32]).join(''); }
 function startSync(code) {
   sync = { code, at: 0, err: '', log: {}, shadow: {} };
   SYNC_NAMES.forEach(n => noteChanges(n, true));
-  saveSync(); return runSync();
+  saveSync(); return runSync('now');
 }
 function syncAgo() {
   if (!sync) return '';
@@ -316,14 +337,14 @@ function syncSheet() {
   if (sync) {
     sheet(`<h2>Sync is on</h2>
       <p id="syncState" class="muted">${esc(syncAgo())}</p>
-      <p>Your crate, skips, hidden artists and what you've played stay the same on every device using this code. To add a device, open Diggly Digs there, tap <b>Sync</b> and enter:</p>
+      <p>Your crate, skips, hidden artists and what you've played stay the same on every device using this code. Changes are saved here straight away and sent when you leave the app, or every 15 minutes. To add a device, open Diggly Digs there, tap <b>Sync</b> and enter:</p>
       <p class="sync-code" id="syncCode">${esc(fmtCode(sync.code))}</p>
       <div class="row"><button class="btn primary" type="button" id="syCopy">Copy code</button><button class="btn" type="button" id="syNow">Sync now</button></div>
       <p class="muted">Anyone with this code can see and change your crate, so keep it to yourself.</p>
       ${backup}
       <div class="row"><button class="btn ghost" type="button" id="syStop">Stop syncing on this device</button><button class="btn ghost" value="close">Close</button></div>`);
     $('#syCopy').onclick = async () => { try { await navigator.clipboard.writeText(fmtCode(sync.code)); toast('Code copied'); } catch { toast('Couldn’t copy. Write it down instead'); } };
-    $('#syNow').onclick = () => { $('#syncState').textContent = 'Syncing…'; runSync(); };
+    $('#syNow').onclick = () => { $('#syncState').textContent = 'Syncing…'; runSync('now'); };
     $('#syStop').onclick = () => { sync = null; localStorage.removeItem('crate.sync'); drawSyncNote(); $('#sheet').close(); toast('Sync is off on this device. Your crate stays here'); };
   } else {
     sheet(`<h2>Sync your crate</h2>

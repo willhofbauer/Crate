@@ -47,7 +47,7 @@ The **Dig** tab goes through everything Discogs has for a style and year (or a l
 - **Favourites**: tap ☆ by a label or artist on any record. Digging a favourite goes through its whole catalogue.
 - **Lists**: paste a Discogs list link, or look up someone's lists by username. Discogs doesn't let apps look up which lists a record is on, so tap *In lists* on a record to see them on Discogs, then paste one in.
 - **rekordbox**: in rekordbox, *File → Export Collection in xml format*, then choose that file in Dig. Records by artists and labels you already play are marked and come first, and Dig lists the labels and artists you play most, ready to dig.
-- **Sync**: if Sync is on in the Crate tab, your digs, piles, favourites and rekordbox names follow you to your other devices with the same code.
+- **Sync**: if Sync is on in the Crate tab, your digs, piles, favourites and rekordbox names follow you to your other devices with the same code. Changes are uploaded in batches (every 15 minutes, on leaving the app, or Sync now), at most 20 automatic uploads a day per device, to stay inside Vercel's free 2,000 a month: see `docs/syncgate.js`.
 - **Speed**: Discogs allows 60 lookups a minute and each record takes one or two, so Dig paces itself at about a record a second when you're binning quickly. When it's going fast it fetches the next few records ahead.
 - **YouTube** plays inside Dig as an embedded player. YouTube may show ads on some videos. On an iPhone you may need to tap the first video once before the rest play by themselves.
 
